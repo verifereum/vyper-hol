@@ -1,6 +1,7 @@
 (* Typed runtime packages satisfy the expression, statement and default gates. *)
 Theory runtimePeakMemoryPackage
 Ancestors
+  runtimeInfReturnSource[ignore_grammar]
   runtimePeakMemoryRuntime runtimePeakMemoryStmt runtimePeakMemoryExprDispatch
   runtimePeakMemoryCode runtimePeakMemorySourceGate runtimePeakMemoryArity
   loweringShapeSource loweringShapeProps
@@ -23,7 +24,14 @@ Theorem runtime_packaged_stmt_target_step:
     compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     ~supported_stmts_expr_exists blueprint_create_root ss) /\
-  ~supported_stmts_expr_exists short_builtin_args ss /\ compile_state_ok st ==>
+  ~supported_stmts_expr_exists short_builtin_args ss /\ compile_state_ok st /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type ty /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   peak_target_region_step window (peak_stmt_targets ce lc) {} st
     (SND (compile_stmts ce lc ty ss st))
 Proof
@@ -55,7 +63,14 @@ Theorem dalloca_windows_packaged_stmts:
     ~supported_stmts_expr_exists blueprint_create_root fbody) /\
   ~supported_stmts_expr_exists short_builtin_args fbody /\
   ~EXISTS stmt_has_extend fbody /\
-  env.ce_func_defaults = ce.ce_func_defaults ==>
+  env.ce_func_defaults = ce.ce_func_defaults /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type rt /\
+     ~env.ce_raw_return /\
+     (case env.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
   preserves_dalloca_windows
     window
     (compile_stmts env lc rt fbody)
@@ -122,7 +137,14 @@ Theorem runtime_packaged_body_target_step:
     ~supported_stmts_expr_exists blueprint_create_root fbody) /\
   ~supported_stmts_expr_exists short_builtin_args fbody ==>
   !env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))
 Proof
   rpt strip_tac >>
@@ -133,8 +155,20 @@ Proof
   gvs[peak_stmt_targets_def]
 QED
 
+fun singleton_classified_return_tac th =
+  Cases_on `classify_functions source_tops` >>
+  rename1 `classify_functions source_tops = rows` >> PairCases_on `rows` >> fs[] >>
+  imp_res_tac check_contract_single_module_exports_ok >>
+  drule (REWRITE_RULE [GSYM AND_IMP_INTRO] (Q.INST [
+     `mods` |-> `[(NONE,source_tops)]`, `exps` |-> `[]`, `src` |-> `NONE`,
+     `exts` |-> `MAP (\f. (NONE,f)) rows0`, `ints` |-> `MAP (\f. (NONE,f)) rows1`,
+     `fb` |-> `OPTION_MAP (\f. (NONE,f)) rows2`, `ctor` |-> `rows3`, `ics` |-> `[]`] th)) >>
+  simp[compileUnitTheory.classify_functions_unit_singleton, MEM_MAP] >>
+  metis_tac[];
+
 (* The source defaults cover every default used by a grouped adapter. *)
 Theorem runtime_external_source_region_input[local]:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   check_contract F layouts addr [(NONE,source_tops)] = SOME art /\
@@ -144,10 +178,25 @@ Theorem runtime_external_source_region_input[local]:
   !tr target keys.
   case set_external_package_target target
     (package_external_fn source_tops tr keys (mut,nr,rr,name,args,ds,ret,fbody)) of
-    (_,ce,_,_,_,_,_,_,_,ss,_) =>
+    (_,ce,_,_,_,_,_,_,_,ss,rt) =>
   ce.ce_ctor_exit_label = NONE /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case rt of
+          SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) ss /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty ss st))) /\
   (!e ct st. MEM e ds /\ compile_state_ok st ==>
     peak_target_region_step window {} {} st (SND (compile_expr ce ct e st)))
@@ -163,10 +212,24 @@ Proof
   `(~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
       compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce` by
     (unabbrev_all_tac >> irule dalloca_windows_external_env >> metis_tac[]) >>
+  `is_inf_bytestring_type ret ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody` by
+    (strip_tac >>
+     `ce.ce_func_return_type = build_func_return_type_mods [(NONE,source_tops)]` by
+       (Cases_on `ret = NoneT` >>
+        simp[Abbr `ce`, package_external_fn_def, set_external_package_target_def,
+          update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
+          compileUnitTheory.build_func_return_type_mods_singleton, build_compile_env_def] >>
+        rpt (pairarg_tac >> simp[])) >>
+     singleton_classified_return_tac
+       (Q.INST [`ret` |-> `ret`, `mut` |-> `mut`, `nr` |-> `nr`, `rr` |-> `rr`,
+         `name` |-> `name`, `args` |-> `args`, `ds` |-> `ds`, `ss` |-> `fbody`]
+         classified_inf_return_lowered_types)) >>
   Cases_on `ret = NoneT` >>
   gvs[package_external_fn_def, set_external_package_target_def, LET_THM,
       update_cenv_nonreentrant_def, update_cenv_ret_abi_def, EVERY_MEM] >>
   (conj_tac >- simp[Abbr `ce`] >>
+   TRY (conj_tac >- (rpt strip_tac >> gvs[Abbr `ce`])) >>
    conj_tac
    >- (rpt strip_tac >> irule runtime_packaged_body_target_step >> metis_tac[]) >>
    rpt strip_tac >>
@@ -177,6 +240,7 @@ Proof
 QED
 
 Theorem runtime_external_source_region_inputs[local]:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -184,8 +248,23 @@ Theorem runtime_external_source_region_inputs[local]:
     runtime_blueprint_free source_tops) ==>
   EVERY (\(lbl,ce,args,cds,pay,nr,key,ut,vw,fbody,rt).
     ce.ce_ctor_exit_label = NONE /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type (case rt of
+            SOME t => t | NONE => BaseT BoolT) /\
+       ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
     !env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-      env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+      env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type ty /\
+         ~env.ce_raw_return /\
+         (case env.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
       peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st)))
     (MAP (set_external_package_target target o package_external_fn source_tops tr keys)
       (FST (classify_functions source_tops)))
@@ -197,6 +276,7 @@ Proof
 QED
 
 Theorem runtime_group_source_region_inputs[local]:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -205,13 +285,43 @@ Theorem runtime_group_source_region_inputs[local]:
   EVERY (\g. case g of
     ExternalSingle sel (lbl,ce,args,cds,pay,nr,key,ut,vw,fbody,rt) =>
       ce.ce_ctor_exit_label = NONE /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type (case rt of
+              SOME t => t | NONE => BaseT BoolT) /\
+         ~ce.ce_raw_return /\
+         (case ce.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
       (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+        env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+        ((!chunk k. window chunk k) \/
+         ((is_inf_bytestring_type ty /\
+           ~env.ce_raw_return /\
+           (case env.ce_return_pc of
+              SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+          return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+          (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
         peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st)))
   | ExternalDefaults common entries specs offset =>
       common.ec_env.ce_ctor_exit_label = NONE /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type (case common.ec_return of
+              SOME t => t | NONE => BaseT BoolT) /\
+         ~common.ec_env.ce_raw_return /\
+         (case common.ec_env.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type common.ec_env e)) common.ec_body /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+        env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+        ((!chunk k. window chunk k) \/
+         ((is_inf_bytestring_type ty /\
+           ~env.ce_raw_return /\
+           (case env.ce_return_pc of
+              SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+          return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) common.ec_body /\
+          (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
         peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
       (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
         peak_target_region_step window {} {} st (SND (compile_expr common.ec_env ct e st))))
@@ -235,7 +345,14 @@ Theorem runtime_internal_source_region_inputs[local]:
   EVERY (\(lbl,ce,ps,buf,nr,key,ut,vw,ctor,im,fbody,rt).
     ce.ce_ctor_exit_label = NONE /\
     !env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-      env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+      env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type ty /\
+         ~env.ce_raw_return /\
+         (case env.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
       peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st)))
     (MAP (set_internal_package_target target o package_internal_fn source_tops tr keys ctor_mode ilen)
       (order_internals order (FST (SND (classify_functions source_tops)))))
@@ -254,6 +371,7 @@ Proof
 QED
 
 Theorem runtime_fallback_source_region_inputs[local]:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -264,8 +382,23 @@ Theorem runtime_fallback_source_region_inputs[local]:
      NONE => T
    | SOME (ce,pay,nr,key,ut,vw,fbody,rt) =>
        ce.ce_ctor_exit_label = NONE /\
+       ((!chunk k. window chunk k) \/
+        ((is_inf_bytestring_type (case rt of
+               SOME t => t | NONE => BaseT BoolT) /\
+          ~ce.ce_raw_return /\
+          (case ce.ce_return_pc of
+             SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+         return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+         (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
        !env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-         env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+         env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+         ((!chunk k. window chunk k) \/
+          ((is_inf_bytestring_type ty /\
+            ~env.ce_raw_return /\
+            (case env.ce_return_pc of
+               SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+           return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+           (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
          peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st)))
 Proof
   simp[source_typing_ok_def] >> strip_tac >>
@@ -276,12 +409,30 @@ Proof
   `~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
      ~supported_stmts_expr_exists blueprint_create_root src7` by
     metis_tac[classify_fallback_blueprint_free] >>
+  qabbrev_tac `base_env = build_compile_env source_tops External src0 src3 src4 src6 src7 tr` >>
+  `base_env.ce_ctor_exit_label = NONE` by simp[Abbr `base_env`] >>
+  `is_inf_bytestring_type src6 ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type base_env e)) src7` by
+    (strip_tac >>
+     `base_env.ce_func_return_type = build_func_return_type_mods [(NONE,source_tops)]` by
+       (simp[Abbr `base_env`, compileUnitTheory.build_func_return_type_mods_singleton,
+             build_compile_env_def] >> rpt (pairarg_tac >> simp[])) >>
+     singleton_classified_return_tac
+       (Q.INST [`ret` |-> `src6`, `mut` |-> `src0`, `nr` |-> `src1`, `rr` |-> `src2`,
+         `name` |-> `src3`, `args` |-> `src4`, `ds` |-> `src5`, `ss` |-> `src7`,
+         `ce` |-> `base_env`] classified_inf_return_lowered_types)) >>
   Cases_on `src6 = NoneT` >>
   gvs[package_fallback_fn_def, set_fallback_package_target_def,
       update_cenv_nonreentrant_def, update_cenv_ret_abi_def] >>
+  TRY (conj_tac >-
+    (rpt strip_tac >>
+     qmatch_goalsub_abbrev_tac `lowered_value_type packed_env _` >>
+     `packed_env.ce_struct_fields = base_env.ce_struct_fields /\
+       packed_env.ce_func_return_type = base_env.ce_func_return_type` by
+       simp[Abbr `packed_env`, Abbr `base_env`] >>
+     drule_then (fn th => simp[th]) return_stmts_satisfy_lowered_type_frame >> gvs[])) >>
   rpt strip_tac >> irule runtime_packaged_body_target_step >> simp[] >>
-  qmatch_asmsub_rename_tac `(build_compile_env source_tops External src0 src3 src4 rt src7 tr).ce_func_defaults` >>
-  qexists_tac `build_compile_env source_tops External src0 src3 src4 rt src7 tr` >> simp[] >>
+  qexists_tac `base_env` >> simp[Abbr `base_env`] >>
   metis_tac[build_compile_env_builtin_arity, build_compile_env_blueprint_free,
             runtime_blueprint_free_internal]
 QED
@@ -301,6 +452,9 @@ QED
 Theorem dalloca_windows_packaged_externals[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!mut nr rr name args ds ret ss.
+    MEM (mut,nr,rr,name,args,ds,ret,ss) (FST (classify_functions source_tops)) ==>
+    ~is_inf_bytestring_type ret) /\
   runtime_extend_free source_tops /\
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     runtime_blueprint_free source_tops) ==>
@@ -313,6 +467,7 @@ Proof
   fs[] >>
   (simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
   qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
+  `~is_inf_bytestring_type e6` by metis_tac[] >>
   drule_all_then assume_tac classify_external_extend_free >>
   imp_res_tac classify_external_blueprint_free >>
   imp_res_tac classify_external_builtin_arity >>
@@ -322,7 +477,8 @@ Proof
   simp[package_external_fn_def, set_external_package_target_def,
        runtime_external_package_windows_def] >>
   irule dalloca_windows_external_function_body >>
-  rpt strip_tac >> irule dalloca_windows_packaged_stmts >> fs[combinTheory.o_DEF] >>
+  rpt strip_tac >> irule dalloca_windows_packaged_stmts >>
+  Cases_on `e6 = NoneT` >> fs[combinTheory.o_DEF] >>
   qexists_tac `FST (SND (set_external_package_target target
     (package_external_fn source_tops tr keys (e0,e1,e2,e3,e4,e5,e6,e7))))` >>
   gvs[package_external_fn_def, set_external_package_target_def])
@@ -331,6 +487,9 @@ QED
 Theorem dalloca_windows_packaged_groups[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!mut nr rr name args ds ret ss.
+    MEM (mut,nr,rr,name,args,ds,ret,ss) (FST (classify_functions source_tops)) ==>
+    ~is_inf_bytestring_type ret) /\
   runtime_extend_free source_tops /\
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     runtime_blueprint_free source_tops) ==>
@@ -340,13 +499,14 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`target` |-> `target`, `tr` |-> `tr`, `keys` |-> `keys`]
     dalloca_windows_packaged_externals) >>
-  (impl_tac >- simp[]) >>
+  (impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[])) >>
   disch_then (assume_tac o SIMP_RULE (srw_ss ())
     [EVERY_MAP, EVERY_MEM, combinTheory.o_DEF]) >>
   Cases_on `!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1` >>
   fs[] >>
   (simp[EVERY_MAP, EVERY_MEM] >>
   qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
+  `~is_inf_bytestring_type e6` by metis_tac[] >>
   drule_all_then assume_tac classify_external_extend_free >>
   imp_res_tac classify_external_blueprint_free >>
   imp_res_tac classify_external_builtin_arity >>
@@ -357,7 +517,11 @@ Proof
   >- (qpat_assum `!e. MEM e _ ==> runtime_external_package_windows _ _` drule >>
       simp[runtime_external_group_windows_def]) >>
   simp[runtime_external_group_windows_def, package_external_fn_def,
-       set_external_package_target_def] >> conj_tac
+       set_external_package_target_def] >>
+  `~is_inf_bytestring_type
+    (case (if e6 = NoneT then NONE else SOME e6) of
+       SOME t => t | NONE => BaseT BoolT)` by (COND_CASES_TAC >> simp[]) >>
+  asm_simp_tac bool_ss [] >> conj_tac
   >- (rpt strip_tac >> irule dalloca_windows_packaged_stmts >> fs[combinTheory.o_DEF] >>
       qexists_tac `FST (SND (set_external_package_target target
         (package_external_fn source_tops tr keys (e0,e1,e2,e3,e4,e5,e6,e7))))` >>
@@ -417,6 +581,9 @@ QED
 Theorem dalloca_windows_packaged_fallback[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!mut nr rr name args ds ret ss.
+    MEM (FunctionDecl External mut nr rr name args ds ret ss) source_tops ==>
+    ~is_inf_bytestring_type ret) /\
   runtime_extend_free source_tops /\
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     runtime_blueprint_free source_tops) ==>
@@ -440,15 +607,18 @@ Proof
      gvs[constSubstTheory.subst_consts_fn_def] >>
      pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
      metis_tac[runtime_extend_free_def, function_visibility_distinct]) >>
+  `~is_inf_bytestring_type src6` by
+    (drule classify_functions_fallback_mem >> strip_tac >>
+     gvs[constSubstTheory.subst_consts_fn_def] >> metis_tac[]) >>
   imp_res_tac classify_fallback_blueprint_free >>
   imp_res_tac classify_fallback_builtin_arity >>
   imp_res_tac build_compile_env_blueprint_free >>
   imp_res_tac build_compile_env_builtin_arity >>
   simp[package_fallback_fn_def, set_fallback_package_target_def] >>
   irule dalloca_windows_fallback_body >>
-  rpt strip_tac >> irule dalloca_windows_packaged_stmts >> fs[combinTheory.o_DEF] >>
+  rpt strip_tac >> irule dalloca_windows_packaged_stmts >>
+  Cases_on `src6 = NoneT` >> fs[combinTheory.o_DEF] >>
   qexists_tac `build_compile_env source_tops External src0 src3 src4 src6 src7 tr` >>
-  Cases_on `src6 = NoneT` >>
   gvs[update_cenv_ret_abi_def, update_cenv_nonreentrant_def] >>
   metis_tac[build_compile_env_blueprint_free, build_compile_env_builtin_arity])
 QED
@@ -891,7 +1061,21 @@ Proof
 QED
 
 Theorem runtime_region_guarded_body[local]:
-  (!ty s. compile_state_ok s ==>
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case ret of SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
+  (!ty s. compile_state_ok s /\
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type ty /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
      peak_target_region_step window {} {} s (SND (compile_stmts ce NoLoop ty fbody s))) ==>
   !st. compile_state_ok st ==>
     peak_target_region_step window {} {} st
@@ -900,10 +1084,37 @@ Proof
   strip_tac >> simp[compile_guarded_body_def] >> runtime_region_tac [runtime_region_locking]
 QED
 
+Theorem register_kwarg_vars_return_fields:
+  ce' = compile_register_kwarg_vars ce kwvars ==>
+  ce'.ce_struct_fields = ce.ce_struct_fields /\
+  ce'.ce_func_return_type = ce.ce_func_return_type /\
+  ce'.ce_raw_return = ce.ce_raw_return
+Proof
+  qid_spec_tac `ce'` >> qid_spec_tac `ce` >>
+  Induct_on `kwvars` >> simp[compile_register_kwarg_vars_def] >>
+  rpt gen_tac >> PairCases_on `h` >> simp[compile_register_kwarg_vars_def] >>
+  first_x_assum (qspec_then `ce with ce_vars :=
+    ce.ce_vars |+ (h0,PtrVar h1 (type_memory_bytes ce h2))` mp_tac) >> simp[]
+QED
+
 Theorem runtime_region_external_body:
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case ret of SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     peak_target_region_step window {} {} st
@@ -915,20 +1126,37 @@ Proof
   Cases_on `compile_register_positional_args ce args 4 st` >> gvs[] >>
   irule runtime_region_guarded_body >>
   drule (cj 1 entryStateRelTheory.compile_register_positional_args_cenv) >>
-  disch_then (fn th => once_rewrite_tac[th]) >> simp[]
+  disch_then (fn th => once_rewrite_tac[th]) >> simp[] >>
+  simp[Q.INST [`ce'` |-> `ce with ce_vars := q.ce_vars`, `ce` |-> `ce`]
+    return_stmts_satisfy_lowered_type_frame] >> metis_tac[]
 QED
 
 Theorem runtime_region_fallback_body:
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case ret of SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     peak_target_region_step window {} {} st
       (SND (compile_fallback_body ce pay nr key tr view fbody ret st))
 Proof
   strip_tac >> simp[compile_fallback_body_def] >>
-  runtime_region_tac [runtime_region_guarded_body]
+  runtime_region_tac [] >>
+  irule runtime_region_guarded_body >> simp[] >> metis_tac[]
 QED
 
 Theorem runtime_region_internal_immutable_base[local]:
@@ -948,7 +1176,14 @@ QED
 Theorem packaged_region_internal_body:
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     peak_target_region_step window {} {} st
@@ -973,7 +1208,14 @@ QED
 Theorem runtime_region_internal_body[local]:
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     peak_target_region_step window {} {} st
@@ -1099,20 +1341,36 @@ val runtime_run_bind = SIMP_RULE bool_ss [] runtime_step_extend_bind;
 val runtime_run_ignore = SIMP_RULE bool_ss [] runtime_step_extend_ignore;
 
 Triviality runtime_region_guarded_body_with_runs:
-  (!ty s. compile_state_ok s ==>
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case ret of SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
+  (!ty s. compile_state_ok s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
      peak_region_with_extend_runs window {} {} s (SND (compile_stmts ce NoLoop ty fbody s))) ==>
   !st. compile_state_ok st ==>
     peak_region_with_extend_runs window {} {} st
       (SND (compile_guarded_body ce nr key tr view fbody ret st))
 Proof
-  strip_tac >> gen_tac >> disch_tac >> simp_tac bool_ss [compile_guarded_body_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  gen_tac >> disch_tac >> simp_tac bool_ss [compile_guarded_body_def] >>
   ho_match_mp_tac runtime_run_ignore >> conj_tac
   >- (Cases_on `nr` >> simp[comp_return_def, runtime_step_refl, peak_new_position_def] >>
       mp_tac (Q.INST [`w` |-> `window`, `s` |-> `st`, `a` |-> `{}`]
         (cj 4 runtime_region_primitive_runs)) >> simp[peak_new_position_def] >> metis_tac[]) >>
   disch_tac >> ho_match_mp_tac runtime_run_ignore >> conj_tac
   >- (qmatch_goalsub_abbrev_tac `compile_stmts ce NoLoop ty fbody body_state` >>
-      qpat_x_assum `!ty s. _ ==> _` (qspecl_then [`ty`, `body_state`] mp_tac) >> simp[]) >>
+      qpat_x_assum `!ty s. _ ==> _` (qspecl_then [`ty`, `body_state`] mp_tac) >>
+      impl_tac >- (conj_tac >- simp[] >> first_assum ACCEPT_TAC) >> simp[]) >>
   disch_tac >> ho_match_mp_tac runtime_run_bind >>
   qmatch_asmsub_abbrev_tac `compile_state_ok tail_state` >> conj_tac
   >- (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `tail_state`, `a` |-> `{}`]
@@ -1175,15 +1433,30 @@ Proof
 QED
 
 Theorem runtime_region_external_body_with_runs:
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case ret of SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_region_with_extend_runs window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     peak_region_with_extend_runs window {} {} st
       (SND (compile_external_function_body ce args nr key tr view fbody ret st))
 Proof
-  strip_tac >> gen_tac >> disch_tac >> simp_tac bool_ss [compile_external_function_body_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  gen_tac >> disch_tac >> simp_tac bool_ss [compile_external_function_body_def] >>
   ho_match_mp_tac runtime_run_bind >>
   conj_tac
   >- (qabbrev_tac `args_end = SND (compile_register_positional_args ce args 4 st)` >>
@@ -1199,44 +1472,88 @@ Proof
   rule_assum_tac (SIMP_RULE bool_ss [pairTheory.SND]) >>
   asm_simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >>
   drule (cj 1 entryStateRelTheory.compile_register_positional_args_cenv) >>
-  disch_then (fn th =>
-    assume_tac (SIMP_RULE (srw_ss()) [] (AP_TERM ``\env:compile_env. env.ce_func_defaults`` th)) >>
-    assume_tac (SIMP_RULE (srw_ss()) [] (AP_TERM ``\env:compile_env. env.ce_ctor_exit_label`` th))) >>
+  disch_then (fn th => map_every (fn field =>
+      assume_tac (SIMP_RULE (srw_ss()) [] (AP_TERM field th)))
+    [``\env:compile_env. env.ce_func_defaults``, ``\env:compile_env. env.ce_ctor_exit_label``,
+     ``\env:compile_env. env.ce_struct_fields``, ``\env:compile_env. env.ce_func_return_type``,
+     ``\env:compile_env. env.ce_return_pc``, ``\env:compile_env. env.ce_raw_return``]) >>
+  `return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type q e)) fbody <=>
+   return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody` by
+    (irule return_stmts_satisfy_lowered_type_frame >> asm_rewrite_tac[]) >>
   mp_tac (Q.INST [`ce` |-> `q`, `window` |-> `window`, `fbody` |-> `fbody`,
       `nr` |-> `nr`, `key` |-> `key`, `tr` |-> `tr`, `view` |-> `view`, `ret` |-> `ret`]
     runtime_region_guarded_body_with_runs) >>
   (impl_tac >-
-    (gen_tac >> gen_tac >> disch_tac >>
+    (conj_tac >- asm_simp_tac bool_ss [] >>
+     rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
      qpat_x_assum `!env ty st. _ ==> _`
-       (qspecl_then [`q`, `ty`, `s`] mp_tac) >> simp[])) >>
+       (qspecl_then [`q`, `ty`, `s`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, asm_rewrite_tac[] >> NO_TAC, fs[]]) >>
+     simp_tac bool_ss [])) >>
   disch_then (qspec_then `r` mp_tac) >> simp[]
 QED
 
 
 Theorem runtime_region_common_body[local]:
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case ret of SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     ^runtime_entry_region track window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     ^runtime_entry_region track window {} {} st
       (SND (compile_common_function_body ce args kwvars nr key tr view fbody ret st))
 Proof
-  Cases_on `track` >> simp_tac bool_ss [] >> strip_tac >> gen_tac >> disch_tac >>
+  Cases_on `track` >> simp_tac bool_ss [] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  gen_tac >> disch_tac >>
   simp_tac bool_ss [compile_common_function_body_def, GSYM compile_external_function_body_def, LET_THM] >>
+  strip_assume_tac (SIMP_RULE bool_ss []
+    (Q.INST [`ce'` |-> `compile_register_kwarg_vars ce kwvars`] register_kwarg_vars_return_fields)) >>
+  `return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type (compile_register_kwarg_vars ce kwvars) e)) fbody <=>
+   return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody` by
+    (irule return_stmts_satisfy_lowered_type_frame >> asm_rewrite_tac[]) >>
   FIRST [irule (SIMP_RULE bool_ss [] runtime_region_external_body_with_runs), irule runtime_region_external_body] >>
-  simp[loweringRuntimeOpcodesTheory.register_kwarg_vars_defaults,
+  asm_simp_tac bool_ss [loweringRuntimeOpcodesTheory.register_kwarg_vars_defaults,
+       loweringShapePropsTheory.compile_register_kwarg_vars_return_pc,
        cj 1 fragFuelRuntimeBodyTheory.compile_register_kwarg_vars_ptrs]
 QED
 
 Theorem runtime_region_fallback_body_with_runs:
-  (!ty s. compile_state_ok s ==>
+  ((!chunk k. window chunk k) \/
+   ((is_inf_bytestring_type (case ret of SOME t => t | NONE => BaseT BoolT) /\
+     ~ce.ce_raw_return /\
+     (case ce.ce_return_pc of
+        SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+    return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+    (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
+  (!ty s. compile_state_ok s /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~ce.ce_raw_return /\
+       (case ce.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_region_with_extend_runs window {} {} s (SND (compile_stmts ce NoLoop ty fbody s))) ==>
   !st. compile_state_ok st ==>
     peak_region_with_extend_runs window {} {} st
       (SND (compile_fallback_body ce pay nr key tr view fbody ret st))
 Proof
-  strip_tac >> gen_tac >> disch_tac >> simp_tac bool_ss [compile_fallback_body_def] >>
+  disch_tac >> gen_tac >> disch_tac >> simp_tac bool_ss [compile_fallback_body_def] >>
   ho_match_mp_tac runtime_run_ignore >> conj_tac
   >- (Cases_on `pay`
       >- (simp[comp_return_def, runtime_step_refl, peak_new_position_def] >> metis_tac[]) >>
@@ -1351,7 +1668,14 @@ QED
 Theorem packaged_region_internal_body_with_runs:
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+    ((!chunk k. window chunk k) \/
+     ((is_inf_bytestring_type ty /\
+       ~env.ce_raw_return /\
+       (case env.ce_return_pc of
+          SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+      return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+      (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
     peak_region_with_extend_runs window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     peak_region_with_extend_runs window {} {} st
@@ -2341,7 +2665,8 @@ Theorem runtime_region_store_bytestring[local]:
   compile_state_ok s ==>
   peak_target_region_step w a {} s (SND (compile_store_bytestring src dst s))
 Proof
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  simp[compile_store_bytestring_def, SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+                         fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def] >>
   runtime_region_tac []
 QED
 
@@ -2820,13 +3145,43 @@ Theorem runtime_grouped_entry_region_cut[local]:
   EVERY (\g. case g of
     ExternalSingle sel (k,ce,args,cds,pay,nr,key,trans,view,fbody,rt) =>
       ce.ce_ctor_exit_label = NONE /\
+      ((!chunk k. w chunk k) \/
+       ((is_inf_bytestring_type (case rt of
+              SOME t => t | NONE => BaseT BoolT) /\
+         ~ce.ce_raw_return /\
+         (case ce.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) fbody /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) /\
       (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+        env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+        ((!chunk k. w chunk k) \/
+         ((is_inf_bytestring_type ty /\
+           ~env.ce_raw_return /\
+           (case env.ce_return_pc of
+              SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+          return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) fbody /\
+          (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
         ^runtime_entry_region track w {} {} st (SND (compile_stmts env NoLoop ty fbody st)))
   | ExternalDefaults common entries specs offset =>
       common.ec_env.ce_ctor_exit_label = NONE /\
+      ((!chunk k. w chunk k) \/
+       ((is_inf_bytestring_type (case common.ec_return of
+              SOME t => t | NONE => BaseT BoolT) /\
+         ~common.ec_env.ce_raw_return /\
+         (case common.ec_env.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type common.ec_env e)) common.ec_body /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) /\
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+        env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+        ((!chunk k. w chunk k) \/
+         ((is_inf_bytestring_type ty /\
+           ~env.ce_raw_return /\
+           (case env.ce_return_pc of
+              SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+          return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) common.ec_body /\
+          (!chunk k. inf_return_dalloca_chunk chunk k ==> w chunk k))) ==>
         ^runtime_entry_region track w {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
       (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
         peak_target_region_step w {} {} st (SND (compile_expr common.ec_env ct e st)))) groups /\
@@ -2861,8 +3216,8 @@ Proof
       disch_then drule >> disch_then drule >> disch_then irule >>
       qx_gen_tac `g` >> namedCases_on `g` ["sel pkg", "common entries specs off"] >> simp[]
       >- (PairCases_on `sel` >> simp[]) >>
-      strip_tac >> disch_tac >> gen_tac >>
-      match_mp_tac (SIMP_RULE (srw_ss()) [] runtime_region_common_body) >> simp[]) >>
+      rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] runtime_region_common_body) >>
+      asm_simp_tac bool_ss [DISJ_IMP_THM] >> metis_tac[]) >>
   rpt strip_tac >> irule (SIMP_RULE bool_ss [] runtime_region_group_dispatch) >> simp[] >>
   rpt strip_tac >> irule (SIMP_RULE bool_ss [] runtime_region_external_groups) >> simp[] >>
   conj_tac >- metis_tac[SUBSET_TRANS] >>
@@ -2870,9 +3225,10 @@ Proof
   disch_then drule >> disch_then drule >> disch_then irule >>
   qx_gen_tac `g` >> namedCases_on `g` ["sel pkg", "common entries specs off"] >> simp[]
   >- (PairCases_on `sel` >> PairCases_on `pkg` >> simp[] >>
-      strip_tac >> Cases_on `track` >> fs[] >>
-      FIRST [match_mp_tac (SIMP_RULE (srw_ss()) [] runtime_region_external_body_with_runs),
-             match_mp_tac runtime_region_external_body] >> simp[]) >>
+      rpt strip_tac >> Cases_on `track` >> fs[] >>
+      FIRST [irule (SIMP_RULE (srw_ss()) [] runtime_region_external_body_with_runs),
+             irule runtime_region_external_body] >>
+      asm_simp_tac bool_ss [DISJ_IMP_THM] >> metis_tac[]) >>
   rpt strip_tac >> fs[SUBSET_DEF] >> metis_tac[]
 QED
 
@@ -3786,6 +4142,7 @@ Proof
 QED
 
 Theorem runtime_external_body_regions:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -3805,6 +4162,7 @@ Proof
 QED
 
 Theorem runtime_fallback_body_regions:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -3822,10 +4180,11 @@ Proof
   Cases_on `set_fallback_package_target target
      (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops)))))` >> simp[] >>
   rename1 `set_fallback_package_target _ _ = SOME pkg` >> PairCases_on `pkg` >> simp[] >>
-  metis_tac[runtime_region_fallback_body]
+  rpt strip_tac >> irule runtime_region_fallback_body >> simp[] >> metis_tac[]
 QED
 
 Theorem runtime_ordinary_package_cut[local]:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -4282,6 +4641,7 @@ Proof
 QED
 
 Theorem runtime_grouped_package_cut[local]:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -4345,13 +4705,43 @@ Theorem runtime_grouped_package_region_windows:
   EVERY (\g. case g of
     ExternalSingle sel (k,ce,args,cds,pay,nr,key,trans,view,ss,rt) =>
       ce.ce_ctor_exit_label = NONE /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type (case rt of
+              SOME t => t | NONE => BaseT BoolT) /\
+         ~ce.ce_raw_return /\
+         (case ce.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type ce e)) ss /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
       (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+        env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+        ((!chunk k. window chunk k) \/
+         ((is_inf_bytestring_type ty /\
+           ~env.ce_raw_return /\
+           (case env.ce_return_pc of
+              SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+          return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) ss /\
+          (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
         ^runtime_entry_region track window {} {} st (SND (compile_stmts env NoLoop ty ss st)))
   | ExternalDefaults common entries specs offset =>
       common.ec_env.ce_ctor_exit_label = NONE /\
+      ((!chunk k. window chunk k) \/
+       ((is_inf_bytestring_type (case common.ec_return of
+              SOME t => t | NONE => BaseT BoolT) /\
+         ~common.ec_env.ce_raw_return /\
+         (case common.ec_env.ce_return_pc of
+            SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+        return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type common.ec_env e)) common.ec_body /\
+        (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) /\
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
-        env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+        env.ce_ctor_exit_label = NONE /\ compile_state_ok st /\
+        ((!chunk k. window chunk k) \/
+         ((is_inf_bytestring_type ty /\
+           ~env.ce_raw_return /\
+           (case env.ce_return_pc of
+              SOME (MemLoc _ _) => F | SOME (PtrVar _ _) => F | _ => T)) ==>
+          return_stmts_satisfy (\e. is_bytestring_type (lowered_value_type env e)) common.ec_body /\
+          (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k))) ==>
         ^runtime_entry_region track window {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
       (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
         peak_target_region_step window {} {} st (SND (compile_expr common.ec_env ct e st)))) groups /\
@@ -4465,6 +4855,7 @@ QED
 (* Invert the selected runner before using the shared internal-tail and
    extraction proof. The two cuts account for different entry scaffolding. *)
 Theorem runtime_run_package_windows[local]:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   source_typing_ok source_tops am tx /\
@@ -4483,7 +4874,7 @@ Theorem runtime_run_package_windows[local]:
    run_lowering sels exts ints fb policy 0 0 [] info "__entry" = SOME unit) ==>
   !fn. MEM fn unit.cu_context.ctx_functions ==> function_dalloca_windows window fn
 Proof
-  ntac 9 (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >>
+  ntac 10 (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >>
   `EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints)` by
     (qpat_x_assum `ints = _` SUBST1_TAC >> MATCH_ACCEPT_TAC runtime_internal_descriptor_labels) >>
   `EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
@@ -4513,6 +4904,7 @@ Proof
 QED
 
 Theorem lower_vyper_runtime_unit_dalloca_windows_for:
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   lower_vyper_runtime_unit source_tops policy = SOME unit /\
@@ -4541,6 +4933,9 @@ QED
 
 Theorem lower_vyper_runtime_unit_dalloca_windows:
   lower_vyper_runtime_unit source_tops policy = SOME unit /\
+  (!mut nr rr name args ds ret ss.
+    MEM (FunctionDecl External mut nr rr name args ds ret ss) source_tops ==>
+    ~is_inf_bytestring_type ret) /\
   runtime_extend_free source_tops /\
   source_typing_ok source_tops am tx /\ runtime_blueprint_free source_tops ==>
   !fn bb. MEM fn unit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
@@ -4558,6 +4953,14 @@ Proof
      ~EXISTS stmt_has_extend ss` by
     metis_tac[runtime_extend_free_def, function_visibility_distinct] >>
   fs[source_typing_ok_def] >>
+  `!mut nr rr name args ds ret ss.
+    MEM (mut,nr,rr,name,args,ds,ret,ss) (FST (classify_functions source_tops)) ==>
+    ~is_inf_bytestring_type ret` by
+    (rpt strip_tac >>
+     singleton_classified_return_tac
+       (Q.INST [`ret` |-> `ret`, `ss` |-> `ss`, `mut` |-> `mut`, `nr` |-> `nr`,
+         `rr` |-> `rr`, `name` |-> `name`, `args` |-> `args`, `ds` |-> `ds`]
+         classified_inf_return_body_origin)) >>
   `(?chunk. create_blueprint_dalloca_chunk chunk 1 /\ ~window chunk 1) ==>
    !mut nr rr name args ds ret ss.
      MEM (FunctionDecl Internal mut nr rr name args ds ret ss) source_tops ==>

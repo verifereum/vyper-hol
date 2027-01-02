@@ -425,7 +425,12 @@ QED
 Theorem check_contract_runtime_bodies_shape_ok_mode:
   check_contract F layouts addr [(NONE, tops)] = SOME art /\
   raw_shape_free_program_mode static tops /\
-  (static ==> runtime_extend_free tops) ==>
+  (static ==> runtime_extend_free tops) /\
+  (static ==>
+     !mut nr rr name args dflts ret body.
+       MEM (mut,nr,rr,name,args,dflts,ret,body) (FST (classify_functions tops)) \/
+       FST (SND (SND (classify_functions tops))) = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+       ~is_inf_bytestring_type ret) ==>
   (runtime_bodies_shape_mode_ok static) tops
 Proof
   strip_tac >>
@@ -463,6 +468,7 @@ Resume check_contract_runtime_bodies_shape_ok_mode[external]:
           >- (RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM NOT_EXISTS]) >>
               pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
               metis_tac[function_visibility_distinct]) >>
+          conj_tac >- metis_tac[] >>
           pure_rewrite_tac[EVERY_NOT_EXISTS] >> BETA_TAC >>
           pure_rewrite_tac[NOT_CLAUSES] >>
           CONV_TAC (DEPTH_CONV ETA_CONV) >>
@@ -484,6 +490,7 @@ Resume check_contract_runtime_bodies_shape_ok_mode[external]:
       conj_tac
       >- (pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
           metis_tac[public_getter_has_no_extend]) >>
+      conj_tac >- metis_tac[] >>
       drule publicGetterPropsTheory.public_getter_defaults >> simp[subst_consts_expr_def]
 QED
 
@@ -496,6 +503,7 @@ Resume check_contract_runtime_bodies_shape_ok_mode[internal]:
           >- (RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM NOT_EXISTS]) >>
               pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
               metis_tac[function_visibility_distinct]) >>
+      conj_tac >- metis_tac[] >>
       pure_rewrite_tac[EVERY_NOT_EXISTS] >> BETA_TAC >>
           pure_rewrite_tac[NOT_CLAUSES] >>
           CONV_TAC (DEPTH_CONV ETA_CONV) >>
@@ -532,7 +540,12 @@ Theorem lower_vyper_runtime_unit_no_dalloca_checked_mode:
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     check_contract F layouts addr [(NONE, tops)] = SOME art /\
     raw_shape_free_program_mode static tops /\
-    (static ==> runtime_extend_free tops) ==>
+    (static ==> runtime_extend_free tops) /\
+    (static ==>
+     !mut nr rr name args dflts ret body.
+       MEM (mut,nr,rr,name,args,dflts,ret,body) (FST (classify_functions tops)) \/
+       FST (SND (SND (classify_functions tops))) = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+       ~is_inf_bytestring_type ret) ==>
     (static ==> EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
       unit.cu_context.ctx_functions)
 Proof
@@ -763,17 +776,6 @@ Proof
     (Q.INST [`static` |-> `T`] checked_deploy_function_raw_shape_mode))
 QED
 
-Theorem check_contract_runtime_bodies_shape_ok:
-  check_contract F layouts addr [(NONE, tops)] = SOME art /\
-  raw_shape_free_program tops /\
-    runtime_extend_free tops ==>
-  runtime_bodies_shape_ok tops
-Proof
-  ACCEPT_TAC (SIMP_RULE bool_ss
-    [raw_shape_free_program_mode_static, runtime_bodies_shape_mode_ok_static]
-    (Q.INST [`static` |-> `T`] check_contract_runtime_bodies_shape_ok_mode))
-QED
-
 Theorem lower_vyper_runtime_unit_source_unit_ok_checked:
   !tops rpolicy unit layouts addr art.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -784,17 +786,4 @@ Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [raw_shape_free_program_mode_static]
     (Q.INST [`static` |-> `T`] lower_vyper_runtime_unit_source_unit_ok_checked_mode))
-QED
-
-Theorem lower_vyper_runtime_unit_no_dalloca_checked:
-  !tops rpolicy unit layouts addr art.
-    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-    check_contract F layouts addr [(NONE, tops)] = SOME art /\
-    raw_shape_free_program tops /\
-    runtime_extend_free tops ==>
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
-      unit.cu_context.ctx_functions
-Proof
-  mp_tac (Q.INST [`static` |-> `T`] lower_vyper_runtime_unit_no_dalloca_checked_mode) >>
-  simp_tac bool_ss [raw_shape_free_program_mode_static]
 QED

@@ -1,6 +1,7 @@
 (* Read-only transport of runtime code-array pointers through the index. *)
 Theory bodyCodeArrayEndpoint
 Ancestors
+  exprSimCopy[qualified]
   exprSimSubscriptArrayEndpoint exprSimSubscriptArrayFrame exprSimSubscriptArraySuffix
   exprSimProps exprBopSimProps exprSimVVFrame exprLoweringProps exprSimWordArgs exprSimHash
   loweringPosts compileEnv context vyperValue vyperValueOperation vyperTyping
@@ -64,9 +65,11 @@ Theorem code_array_post_read_view:
     array_length (ArrayTV etv bd) av < dimword (:256) /\
     (!al. av = SArrayV al ==> ?n. bd = Fixed n)
 Proof
-  strip_tac >> fs[vv_post_def, vv_holds_def, immutable_holds_def, expr_type_def] >>
+  strip_tac >> fs[vv_post_def, vv_holds_def, expr_type_def] >>
+  qpat_assum `immutable_holds _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [immutable_holds_def]) >>
+  `val_wf tvt v` by drule_all_then ACCEPT_TAC exprSimCopyTheory.immutable_holds_read_wf >>
   gvs[evaluate_type_def, AllCaseEqs()] >>
-  `val_wf (ArrayTV tv bd) v` by metis_tac[value_has_type_memory_wf] >>
   Cases_on `v` >> gvs[value_has_type_def] >>
   rename1 `read_result cx r fin = (INL (ArrayV av),fin)` >>
   Cases_on `bd` >> Cases_on `av` >>

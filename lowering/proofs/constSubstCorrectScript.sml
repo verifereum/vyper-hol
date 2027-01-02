@@ -2407,8 +2407,8 @@ Proof
      irule protected_cell_frame_bind >> simp[protected_cell_frame_reads] >>
      rpt strip_tac >> simp_tac bool_ss [] >>
      irule protected_cell_frame_bind >> simp[protected_cell_frame_reads] >>
-     rpt strip_tac >> rpt BasicProvers.TOP_CASE_TAC >>
-     simp[ignore_bind_def, protected_cell_frame_raise] >>
+     rpt strip_tac >> rpt (BasicProvers.PURE_TOP_CASE_TAC >> simp[protected_cell_frame_raise]) >>
+     simp[ignore_bind_def] >>
      irule protected_cell_frame_bind >> simp[protected_cell_frame_pure_guards] >>
      metis_tac[cj 1 protected_cell_frame_mutations]) >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>

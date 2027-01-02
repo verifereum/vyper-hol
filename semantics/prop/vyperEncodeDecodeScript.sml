@@ -244,7 +244,8 @@ Proof
     >> fs[decode_base_from_slot_def]
     >> gvs[encode_value_def, AllCaseEqs()]
   ) >> gvs[] >>
-  Cases_on `bt` >> gvs[decode_value_def, read_slot_after_apply_writes_single]
+  Cases_on `bt` >> gvs[decode_value_def, read_slot_after_apply_writes_single,
+                        decode_base_from_slot_def, encode_base_to_slot_def]
   >> rename1 `BytesT bnd` >> Cases_on `bnd`
   >> gvs[decode_value_def, read_slot_after_apply_writes_single]
 QED

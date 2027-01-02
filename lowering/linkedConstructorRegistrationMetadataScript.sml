@@ -1,6 +1,8 @@
 (* Derive constructor ABI metadata from the actual linked package. *)
 Theory linkedConstructorRegistrationMetadata
 Ancestors
+  valueEncodingTyping[qualified]
+  vyperTypeValues[qualified]
   linkedAbiDecodeMetadata linkedStructMemorySize exprSimAbiDecodeEntryCoherence
   ctorDeployMemoryRunMemEntryAggregate abiDecoderCoherence abiDecoderMembers
   entryStateRel entryArgPtrs entryDecodeProps structFieldsProps compileUnit valueTypingMemoryProps
@@ -91,12 +93,12 @@ Proof
      drule_all bind_arguments_word_arg >> strip_tac >>
      `tv' = tv` by metis_tac[optionTheory.SOME_11] >>
      qpat_x_assum `tv' = tv` SUBST_ALL_TAC >>
-     `val_wf tv (EL i vals)` by
-       (drule_then ACCEPT_TAC value_has_type_memory_wf) >>
      `assignable_type tenv (SND (EL i formals))` by
        (qpat_assum `EVERY (\(_,ty). assignable_type _ ty) formals`
           (qspec_then `i` mp_tac o PURE_REWRITE_RULE [EVERY_EL]) >>
         Cases_on `EL i formals` >> simp[]) >>
+     `val_wf tv (EL i vals)` by
+       metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, vyperTypeValuesTheory.assignable_type_evaluate_no_inf] >>
      `type_memory_bytes ce (SND (EL i formals)) = type_memory_size tv` by
        (irule (Q.INST [`dep` |-> `T`, `env` |-> `type_env_all_modules mods`]
           (SPEC_ALL make_struct_fields_map_mods_memory_size)) >>

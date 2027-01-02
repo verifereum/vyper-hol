@@ -186,19 +186,28 @@ Proof
      (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
        val_in_memory tv (EL i ys)
         (w2n (n2w (w2n old+32):bytes32)+i*type_memory_size tv) mem)` by
-    (rpt strip_tac
-     >- fs[EVERY_EL]
-     >- metis_tac[EVERY_EL, CONJUNCT1 value_has_type_equiv] >>
-     `mem_agree_outside tn.t_mem s.vs_memory mem` by
-       (qpat_assum `tu.t_mem = tn.t_mem` (fn mt =>
-        qpat_assum `u.vs_memory = s.vs_memory` (fn mm =>
-        qpat_assum `mem_agree_outside tu.t_mem u.vs_memory mem`
-          (ACCEPT_TAC o PURE_REWRITE_RULE [mt,mm])))) >>
-     `elems_in_memory ys (w2n old+32) tv mem` by
-       (qpat_x_assum `!m. mem_agree_outside _ _ m ==> _` (qspec_then `mem` mp_tac) >>
-        asm_simp_tac bool_ss [val_in_memory_dynarray]) >>
-     qpat_assum `w2n (n2w (w2n old+32):bytes32) = _` (PURE_REWRITE_TAC o single) >>
-     irule elems_in_memory_EL >> asm_rewrite_tac[]) >>
+    (gen_tac >> strip_tac >>
+     `value_has_type tv (EL i ys)` by fs[EVERY_EL] >>
+     `!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+       val_in_memory tv (EL i ys)
+        (w2n (n2w (w2n old+32):bytes32)+i*type_memory_size tv) mem` by (
+       rpt strip_tac >>
+       `mem_agree_outside tn.t_mem s.vs_memory mem` by
+         (qpat_assum `tu.t_mem = tn.t_mem` (fn mt =>
+          qpat_assum `u.vs_memory = s.vs_memory` (fn mm =>
+          qpat_assum `mem_agree_outside tu.t_mem u.vs_memory mem`
+            (ACCEPT_TAC o PURE_REWRITE_RULE [mt,mm])))) >>
+       `elems_in_memory ys (w2n old+32) tv mem` by
+         (qpat_x_assum `!m. mem_agree_outside _ _ m ==> _` (qspec_then `mem` mp_tac) >>
+          asm_simp_tac bool_ss [val_in_memory_dynarray]) >>
+       qpat_assum `w2n (n2w (w2n old+32):bytes32) = _` (PURE_REWRITE_TAC o single) >>
+       irule elems_in_memory_EL >> asm_rewrite_tac[]) >>
+     simp[] >> irule (cj 1 value_has_type_equiv) >> simp[] >>
+     irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+     conj_tac >- (qexistsl [`tenv`, `elem`] >> simp[]) >>
+     simp[] >> qexistsl [`u.vs_memory`,
+       `w2n (n2w (w2n old+32):bytes32)+i*type_memory_size tv`] >>
+     simp[mem_agree_outside_def]) >>
   `type_memory_size tv <> 0 ==> ?x. src_data = Var x /\
      ptr_covers Gu tu x u (LENGTH ys * type_memory_size tv)` by metis_tac[] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by simp[] >>
@@ -392,7 +401,10 @@ Resume extend_execute_slots_tail[assemble]:
        extend_slots_bank_finish)) >>
      disch_then (PURE_REWRITE_TAC o single o REWRITE_RULE [COND_RATOR]) >>
      simp_tac bool_ss [Abbr `off`] >> irule extend_slots_fold_decode >>
-     asm_rewrite_tac[] >> qexists_tac `source_cap` >>
+     asm_rewrite_tac[] >> conj_tac
+     >~ [`?elem tenv. evaluate_type tenv elem = SOME tv`]
+     >- (qexistsl_tac [`elem`, `tenv`] >> first_assum ACCEPT_TAC) >>
+     qexists_tac `source_cap` >>
      first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   qexistsl [`t`,`Ge`,`tf`,`ks`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

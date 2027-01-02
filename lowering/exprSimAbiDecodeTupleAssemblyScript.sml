@@ -1,5 +1,6 @@
 Theory exprSimAbiDecodeTupleAssembly
 Ancestors
+  valueEncodingTyping[qualified] vyperTypeValues[qualified]
   valueEncodingDefs
   exprSimAbiDecodeMemberExecute exprSimAbiDecodeTupleSource
   exprSimAbiDecodeTupleOutcome abiDecodeRanges abiValidMembers rich_list pred_set
@@ -21,7 +22,8 @@ Proof
   `value_has_type tv v` by
     (irule (cj 1 abi_to_vyper_well_typed) >>
      qexistsl_tac [`dec (vyper_to_abi_type env ty) view`, `env`, `ty`] >> simp[]) >>
-  metis_tac[value_has_type_memory_wf]
+  drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> strip_tac >>
+  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]
 QED
 
 Definition abi_tuple_rows_schema_def:

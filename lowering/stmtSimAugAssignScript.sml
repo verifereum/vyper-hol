@@ -105,7 +105,7 @@ Theorem evaluate_binop_tv:
     evaluate_binop u tv bop v1 v2 = evaluate_binop u tv' bop v1 v2
 Proof
   rpt strip_tac >> Cases_on `bop` >> gvs[] >>
-  ONCE_REWRITE_TAC [evaluate_binop_def] >> simp[] >>
+  ONCE_REWRITE_TAC [evaluate_binop_def] >> simp[NoAsms] >>
   ONCE_REWRITE_TAC [evaluate_binop_def] >> simp[]
 QED
 

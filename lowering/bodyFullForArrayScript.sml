@@ -1,6 +1,8 @@
 (* Allocation framing for non-slot For element preparation. *)
 Theory bodyFullForArray
 Ancestors
+  reasonCodeResourcesPtr[qualified]
+  valueInfMemory[qualified] exprSimCopy[qualified]
   bodyFullShadowBodyInv bodyInvCodeProps exprBodyPreProps
   whitelistForIterImmCopy whitelistForIterImmLoop stmtSimForArrayLoop
   bodyFullUnwrapCodeCtorRun bodyFullUnwrapCodeRuntimeRun fragGasOriginPtr
@@ -707,7 +709,9 @@ Proof
      gvs[]) >>
   `val_wf (ArrayTV pet pbd) (ArrayV av)` by
     (qpat_x_assum `loc = LocMemory \/ loc = LocCode` strip_assume_tac >>
-     fs[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+     fs[] >>
+     drule_all_then assume_tac reasonCodeResourcesPtrTheory.immutable_holds_read_result_value >>
+     drule_all exprSimCopyTheory.immutable_holds_typed_bound >> simp[]) >>
   qpat_x_assum `loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` kall_tac >>
   conj_tac >- REFL_TAC >>
   qexistsl_tac [`av`, `xs`, `pty`, `pbd`, `pet`, `a`] >> simp[] >>
@@ -970,7 +974,12 @@ Proof
         (Cases_on `av` >> fs[Once vyperTypingTheory.value_has_type_def]) >>
       `LENGTH vs = cap` by simp[vyperValueOperationTheory.array_elements_def] >>
       gvs[vyperValueTheory.compatible_bound_def] >>
-      drule_all stmtSimForArrayTheory.fixed_array_elements_typed >> simp[] >>
+      drule_all stmtSimForArrayTheory.fixed_array_elements_typed >> strip_tac >>
+      `val_wf stv (EL k (array_elements (ArrayTV stv (Fixed cap)) (SArrayV al)))` by
+        (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+         `val_in_memory (ArrayTV stv (Fixed cap)) (ArrayV (SArrayV al)) (w2n rw + delta) s.vs_memory` by
+           simp[mem_agree_outside_def] >>
+         drule_all stmtSimForArrayTheory.fixed_array_element_in_memory >> metis_tac[]) >> simp[] >>
       rpt strip_tac >>
       `val_in_memory (ArrayTV stv (Fixed cap)) (ArrayV (SArrayV al))
          (w2n rw + delta) mem` by simp[] >>
@@ -979,7 +988,12 @@ Proof
   `?xs. av = DynArrayV xs /\ LENGTH xs <= cap` by
     (Cases_on `av` >> fs[Once vyperTypingTheory.value_has_type_def]) >>
   gvs[vyperValueOperationTheory.array_elements_def, vyperValueTheory.compatible_bound_def] >>
-  drule_all bodyDynArraySourceTheory.dynarray_elements_typed >> simp[] >>
+  drule_all bodyDynArraySourceTheory.dynarray_elements_typed >> strip_tac >>
+  `val_wf stv (EL k vs)` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     `val_in_memory (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n rw + delta) s.vs_memory` by
+       simp[mem_agree_outside_def] >>
+     fs[valueEncodingPropsTheory.val_in_memory_dynarray] >> drule_all exprSimAggregateEncodingTheory.elems_in_memory_EL >> metis_tac[]) >> simp[] >>
   rpt strip_tac >>
   rename1 `evaluate_subscripts _ _ _ = INL (ArrayV (DynArrayV xs))` >>
   `elems_in_memory xs (w2n rw + delta + 32) stv mem` by
@@ -1053,7 +1067,8 @@ Proof
        val_in_memory (ArrayTV stv bd) (ArrayV av) (w2n w) m` by
     (`val_wf (ArrayTV stv bd) (ArrayV av) /\
        val_footprint (ArrayTV stv bd) (ArrayV av) <= nbytes` by
-       simp[Abbr `nbytes`, valueEncodingTypingTheory.value_has_type_val_wf] >>
+       (simp[Abbr `nbytes`] >> irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+        simp[] >> qexistsl_tac [`u.vs_memory`, `w2n (w:256 word)`] >> simp[mem_agree_outside_def]) >>
      rpt strip_tac >> irule robust_val_in_memory_window_transport >>
      conj_tac >- simp[] >>
      qexistsl_tac [`tn0.t_mem`, `tn.t_mem`, `nbytes`, `u.vs_memory`, `s.vs_memory`] >>
@@ -1083,6 +1098,11 @@ Proof
     (CHECK_ASSUME_TAC o SRULE [value_has_type_inv]) >> simp[]
   >- (`k < cap` by fs[array_elements_def] >>
       drule_all fixed_array_elements_typed >> strip_tac >>
+      `val_wf stv (EL k (array_elements (ArrayTV stv (Fixed cap)) (SArrayV al)))` by
+        (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+         `val_in_memory (ArrayTV stv (Fixed cap)) (ArrayV (SArrayV al)) (w2n w) s.vs_memory` by
+           simp[mem_agree_outside_def] >>
+         drule_all stmtSimForArrayTheory.fixed_array_element_in_memory >> metis_tac[]) >>
       simp[array_elements_def, EL_GENLIST] >>
       conj_tac >- (qpat_x_assum `nbytes = 0 \/ _` mp_tac >> simp[ADD_COMM]) >>
       rpt strip_tac >>
@@ -1090,6 +1110,11 @@ Proof
       qexistsl_tac [`cap`, `al`, `s.vs_memory`, `tn`] >> asm_rewrite_tac[]) >>
   `k < LENGTH xs` by fs[array_elements_def] >>
   drule_all dynarray_elements_typed >> strip_tac >>
+  `val_wf stv (EL k xs)` by
+    (irule (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> simp[] >>
+     `val_in_memory (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV xs)) (w2n w) s.vs_memory` by
+       simp[mem_agree_outside_def] >>
+     fs[valueEncodingPropsTheory.val_in_memory_dynarray] >> drule_all exprSimAggregateEncodingTheory.elems_in_memory_EL >> metis_tac[]) >>
   simp[array_elements_def] >>
   conj_tac >- (qpat_x_assum `nbytes = 0 \/ _` mp_tac >> simp[ADD_COMM]) >>
   rpt strip_tac >>

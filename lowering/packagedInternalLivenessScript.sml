@@ -9,7 +9,7 @@ Ancestors
   constSubstStmts[qualified] vyperAST alist finite_map list pred_set relation
   bodyFullShadowInternalRun bodyIntCallImportedAllocSelection
   vyperCompiler intCallLookup internalBlockPackagingProps bodyFullShadowInternalCode venomInst
-  defaultDispatchModsFallback
+  fallbackClassification
 
 Theorem src_calls_expr_int_calls[local]:
   (!e g. MEM g (src_calls_expr e) ==>
@@ -684,7 +684,7 @@ Proof
   rpt strip_tac >> gvs[fn_decl_name_def] >> metis_tac[]
 QED
 
-Theorem exported_fn_origin[local]:
+Theorem exported_fn_origin:
   MEM (s,(mut,nr,rr,name,args,ds,ret,ss)) (exported_fn src tops key) ==>
   s = src /\ name = key /\
   (name <> "__default__" /\ MEM (FunctionDecl External mut nr rr name args ds ret ss) tops \/

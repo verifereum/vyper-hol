@@ -114,6 +114,7 @@ Proof
   gnvs[typed_bytes_array_dispatch] >>
   `EVERY (\ins. ins.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
     (gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
          emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
          comp_bind_def, comp_ignore_bind_def, comp_return_def,
          fresh_id_def, fresh_var_def, emit_def,

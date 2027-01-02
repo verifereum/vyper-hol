@@ -102,11 +102,17 @@ val linked_runtime_correct_rejection_tac = fn tx_quote =>
      `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
         function_dalloca_windows
           (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-            create_blueprint_dalloca_chunk chunk k) fn` by
-       (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+            create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn` by
+       (qpat_assum `source_typing_ok_mods mods exps am tx`
+          (qx_choose_then `checked` (map_every assume_tac o CONJUNCTS) o
+           REWRITE_RULE [source_typing_ok_mods_def]) >>
+        mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+           `layouts` |-> `am.layouts`, `addr` |-> `tx.target`, `art` |-> `checked`,
           `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-            create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-          lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
+            create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+             inf_return_dalloca_chunk chunk k`]
+          (Q.INST_TYPE [`:'a` |-> `:160 word`]
+           lower_vyper_runtime_unit_dalloca_windows_mods)) >> simp[]) >>
      mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`,
                    `vi` |-> `vi with vs_outcomes := []`]
        raw_headroom_from_dalloca_windows) >>
@@ -602,11 +608,17 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_marked_headroom]:
   `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
      function_dalloca_windows
        (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-         create_blueprint_dalloca_chunk chunk k) fn` by
-    (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+         create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn` by
+    (qpat_assum `source_typing_ok_mods mods exps am tx`
+       (qx_choose_then `checked` (map_every assume_tac o CONJUNCTS) o
+        REWRITE_RULE [source_typing_ok_mods_def]) >>
+     mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+        `layouts` |-> `am.layouts`, `addr` |-> `tx.target`, `art` |-> `checked`,
        `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-         create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-       lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
+         create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+          inf_return_dalloca_chunk chunk k`]
+       (Q.INST_TYPE [`:'a` |-> `:160 word`]
+           lower_vyper_runtime_unit_dalloca_windows_mods)) >> simp[]) >>
   mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`, `vi` |-> `vi`]
     raw_headroom_from_dalloca_windows) >>
   fs[initial_venom_state_rel_mods_def]
@@ -900,16 +912,17 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_result_normal]:
     (SPEC_ALL linked_call_at_horizon_composition)) >>
   qpat_assum `obs = _` (fn trace => PURE_REWRITE_TAC [GSYM trace]) >>
   impl_tac
-  >- (rpt conj_tac
-      >~ [`external_return_type_mods _ _ _ = _`] >- REFL_TAC
-      >~ [`!n p q. run_context raw_fuel _ _ = Abort Revert_abort p /\
-                    run_context n _ _ = Abort Revert_abort q ==>
-                    q.vs_returndata = p.vs_returndata`]
-      >- (qpat_assum `!m n p q. run_context m _ _ = Abort Revert_abort p /\
-                               run_context n _ _ = Abort Revert_abort q ==>
-                               q.vs_returndata = p.vs_returndata`
-            (qspec_then `raw_fuel` ACCEPT_TAC)) >>
-      first_assum ACCEPT_TAC) >>
+  >- (rpt conj_tac >|
+      [first_assum ACCEPT_TAC,
+       first_assum ACCEPT_TAC,
+       REFL_TAC,
+       first_assum ACCEPT_TAC,
+       first_assum ACCEPT_TAC,
+       qpat_assum `!m n p q. run_context m _ _ = Abort Revert_abort p /\
+                            run_context n _ _ = Abort Revert_abort q ==>
+                            q.vs_returndata = p.vs_returndata`
+         (qspec_then `raw_fuel` ACCEPT_TAC),
+       first_assum ACCEPT_TAC]) >>
   disch_then ACCEPT_TAC
 QED
 val linked_runtime_exception_tac =
@@ -7943,12 +7956,13 @@ val linked_ctor_dalloca_windows_tac =
   `!callee. MEM callee deploy_unit.cu_context.ctx_functions ==>
      function_dalloca_windows
        (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-         create_blueprint_dalloca_chunk chunk k) callee` by
+         create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) callee` by
     (qpat_assum `lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME deploy_unit` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
      drule_at (Pat `lower_vyper_deploy_unit_mods _ _ _ _ = _`)
        (Q.INST [`window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-           create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+           create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+           inf_return_dalloca_chunk chunk k`]
          linkedDeployDallocaWindowsTheory.lower_vyper_deploy_unit_dalloca_windows_mods) >>
      simp[]);
 
@@ -10725,6 +10739,7 @@ Proof
   >- (gvs[storage_locks_separated_def] >> metis_tac[]) >>
   conj_tac
   >- (irule empty_storage_well_formed_on >>
+      conj_tac >- (rpt strip_tac >> metis_tac[]) >>
       Cases >> gvs[Abbr `cx`, get_storage_def, deploy_evaluation_context_mods_def,
                    initial_evaluation_context_def,
                    vyperInterpreterTheory.initial_state_def, lookup_account_def]) >>
@@ -12663,11 +12678,17 @@ val linked_runtime_gas_rejection_entry_tac =
      `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
         function_dalloca_windows
           (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-            create_blueprint_dalloca_chunk chunk k) fn` by
-       (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+            create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn` by
+       (qpat_assum `source_typing_ok_mods mods exps am tx`
+          (qx_choose_then `checked` (map_every assume_tac o CONJUNCTS) o
+           REWRITE_RULE [source_typing_ok_mods_def]) >>
+        mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+           `layouts` |-> `am.layouts`, `addr` |-> `tx.target`, `art` |-> `checked`,
           `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-            create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-          lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
+            create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+             inf_return_dalloca_chunk chunk k`]
+          (Q.INST_TYPE [`:'a` |-> `:160 word`]
+           lower_vyper_runtime_unit_dalloca_windows_mods)) >> simp[]) >>
      mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`,
                    `vi` |-> `vi with vs_outcomes := []`]
        raw_headroom_from_dalloca_windows) >>
@@ -12799,11 +12820,17 @@ val linked_runtime_gas_dalloca_headroom_tac =
   `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
      function_dalloca_windows
        (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-         create_blueprint_dalloca_chunk chunk k) fn` by
-    (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+         create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn` by
+    (qpat_assum `source_typing_ok_mods mods exps am tx`
+       (qx_choose_then `checked` (map_every assume_tac o CONJUNCTS) o
+        REWRITE_RULE [source_typing_ok_mods_def]) >>
+     mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+        `layouts` |-> `am.layouts`, `addr` |-> `tx.target`, `art` |-> `checked`,
        `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-         create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-       lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
+         create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+          inf_return_dalloca_chunk chunk k`]
+       (Q.INST_TYPE [`:'a` |-> `:160 word`]
+           lower_vyper_runtime_unit_dalloca_windows_mods)) >> simp[]) >>
   mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`, `vi` |-> `vi`]
     raw_headroom_from_dalloca_windows) >>
   disch_then match_mp_tac >>

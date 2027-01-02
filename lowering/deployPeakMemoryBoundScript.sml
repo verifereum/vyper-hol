@@ -853,7 +853,8 @@ Proof
   mp_tac (Q.INST [`source_tops` |-> `tops`, `rpolicy` |-> `rpolicy`,
     `runtime_bc` |-> `runtime_bc`, `am` |-> `am`, `tx` |-> `tx`, `dunit` |-> `dunit`,
     `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-       create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+       create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+       inf_return_dalloca_chunk chunk k`]
     lower_vyper_deploy_unit_dalloca_windows_for) >>
   (impl_tac >- (strip_tac >> metis_tac[])) >> strip_tac >>
   `!fn. MEM fn dunit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by

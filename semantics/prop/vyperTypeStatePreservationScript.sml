@@ -14,6 +14,13 @@ Ancestors
 Libs
   wordsLib markerLib
 
+Theorem assignable_type_slots_in_range_empty_storage:
+  assignable_type tenv ty /\ evaluate_type tenv ty = SOME tv ==>
+    !off. slots_in_range empty_storage off tv
+Proof
+  metis_tac[assignable_type_evaluate_no_inf, CONJUNCT1 slots_in_range_empty_storage]
+QED
+
 (* ===== Scope operations ===== *)
 
 Theorem push_scope_preserves_state_well_typed:
@@ -74,6 +81,7 @@ QED
 
 Theorem decode_base_from_slot_well_typed:
   !slot tv. well_formed_type_value tv /\
+    tv <> BaseTV BytesInfT /\ tv <> BaseTV StringInfT /\
     (!n. tv <> BaseTV (StringT n)) /\
     (!n. tv <> BaseTV (BytesT (Dynamic n))) /\
     (!tvs. tv <> TupleTV tvs) /\
@@ -483,7 +491,7 @@ QED
 
 
 Theorem write_storage_slot_no_type_error_from_value_has_type:
-  value_has_type tv v ==>
+  value_has_type tv v /\ value_no_inf tv v ==>
   write_storage_slot cx is_transient slot tv v st <>
     (INR (Error (TypeError msg)), st')
 Proof

@@ -181,7 +181,8 @@ QED
 Theorem immutable_word_path_encoding[local]:
   evaluate_type (get_tenv cx) ty = SOME ptv /\ is_word_type ty /\
   value_has_type ptv v /\ value_has_type itv old /\
-  well_formed_type_value itv /\ mem_path_offset itv path = SOME (k,ptv) /\
+  well_formed_type_value itv /\ (?ity. evaluate_type (get_tenv cx) ity = SOME itv) /\
+  mem_path_offset itv path = SOME (k,ptv) /\
   assign_subscripts itv old path (Replace v) = INL new /\
   off + type_memory_size itv <= lo /\
   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory itv old off mem) /\
@@ -196,12 +197,12 @@ Proof
   drule_then strip_assume_tac mem_path_offset_sound >>
   drule_all_then assume_tac store_lays_out_typed >>
   `value_has_type itv new` by drule_all_then ACCEPT_TAC assign_subscripts_type_path_preserves_type >>
-  `immutable_value_admissible itv new` by drule_all_then ACCEPT_TAC typed_immutable_admissible >>
   `!mem. mem_agree_outside tf.t_mem q.vs_memory mem ==> val_in_memory itv new off mem` by
     (mp_tac (Q.INST [`dirty` |-> `tn.t_mem`, `s` |-> `s`]
        augassign_immutable_path_robust_write) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
   `val_in_memory itv new off q.vs_memory` by (first_assum irule >> simp[mem_agree_outside_def]) >>
+  `immutable_value_admissible itv new` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (irule immutable_memory_bytes >> simp[]) >>
@@ -236,7 +237,7 @@ Resume immutable_word_writeback_mods[frame]:
         (INST_TYPE [alpha |-> ``:256``] qualified_immutable_ctor_frame_mods)) >>
      simp[]) >>
   mp_tac (Q.INST [`q` |-> `q`,`tf` |-> `tf`] immutable_word_path_encoding) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >> strip_tac >>
   `!name b n. local_region cenv ee.scopes q name b n <=> local_region cenv es.scopes s name b n` by
     (simp[] >> rpt gen_tac >> irule local_region_lookup_cong >> rpt strip_tac >>
      qpat_assum `!x. not_fresh_at sa x ==> lookup_var x q = _` irule >>

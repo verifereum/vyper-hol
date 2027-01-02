@@ -200,13 +200,12 @@ Resume scalar_convert_typed_run_raw[dispatch]:
   `is_word_type src` by (irule (cj 1 bodyPtrTypeBuiltinsScalarSemanticTheory.scalar_source_word_types) >> simp[] >>
     qexistsl [`dst`, `get_tenv cx`] >> simp[]) >>
   Cases_on `src` >> gvs[is_word_type_def]
-  >- (Cases_on `b`
+  >- (Cases_on `b` >> gvs[is_word_type_def]
       >- (irule scalar_integer_source_run >> simp[] >> metis_tac[])
       >- (irule scalar_integer_source_run >> simp[] >> metis_tac[])
       >- (irule scalar_decimal_bool_source_run >> simp[] >> metis_tac[])
       >- (irule scalar_decimal_bool_source_run >> simp[] >> metis_tac[])
-      >- gvs[is_bytestring_type_def]
-      >- (Cases_on `b'` >> gvs[is_bytestring_type_def] >>
+      >- (Cases_on `b'` >> gvs[is_word_type_def, is_bytestring_type_def] >>
           irule scalar_fixed_source_run >> simp[is_bytestring_type_def] >> metis_tac[]) >>
       irule scalar_address_flag_source_run >> simp[] >> metis_tac[]) >>
   irule scalar_address_flag_source_run >> simp[] >> metis_tac[]

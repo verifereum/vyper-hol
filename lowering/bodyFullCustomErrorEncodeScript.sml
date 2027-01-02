@@ -122,6 +122,13 @@ Proof
     (qspec_then `HH` (drule_then strip_assume_tac)) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func cenv cx ee s` by
     (gen_tac >> disch_tac >> first_assum (drule_then (ACCEPT_TAC o cj 1))) >>
+  `abi_size_bound cenv.ce_struct_fields (TupleT tys) < 2 ** 256` by
+    (`dimword (:256) = 2 ** 256` by
+       simp_tac bool_ss [wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+     map_every (fn q => qpat_assum q (PURE_REWRITE_TAC o single o SYM))
+       [`abi = abi_size_bound _ _`, `dimword (:256) = 2 ** 256`] >>
+     map_every (fn q => qpat_assum q mp_tac)
+       [`n = abi + 32`, `n < dimword (:256)`] >> decide_tac) >>
   Q.SUBGOAL_THEN `?avs ats bytes.
     vyper_to_abi_list (get_tenv cx) tys argvs = SOME avs /\
     ats = vyper_to_abi_types (get_tenv cx) tys /\

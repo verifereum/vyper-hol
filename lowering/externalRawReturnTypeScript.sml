@@ -12,7 +12,7 @@ Theorem source_typing_raw_return_type:
   lookup_function NONE tx.function_name External tops =
     SOME (mut,nr,args,defaults,ret,body) /\
   lookup_raw_return_or_F (NONE : num option) tx.function_name External tops ==>
-  ?n. ret = BaseT (BytesT (Dynamic n))
+  (?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT
 Proof
   strip_tac >>
   drule_all source_typing_ok_raw_external_decl >> strip_tac >>

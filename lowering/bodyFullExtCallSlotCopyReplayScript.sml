@@ -89,10 +89,17 @@ Proof
     metis_tac[expr_post_def] >>
   `~z.vs_halted` by
     (drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
+  `val_wf rt v` by
+    (qpat_assum `expr_val_rel cx (expr_type e) v src z`
+       (mp_tac o REWRITE_RULE [expr_val_rel_def]) >>
+     disch_then (qx_choose_then `w`
+       (CONJUNCTS_THEN2 (K ALL_TAC) (qspec_then `rt` mp_tac))) >>
+     simp[] >>
+     metis_tac[CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
   `expr_val_at ce cx (expr_type e) su sb ee v src z` by
     (fs[vv_own_def, mk_ptr_def, vyperStateTheory.read_result_def, vyperStateTheory.return_def,
         expr_val_at_def] >>
-     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+     metis_tac[]) >>
   qexistsl [`z`,`G'`,`tn'`] >> simp[] >>
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>

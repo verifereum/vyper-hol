@@ -8,6 +8,9 @@
  *)
 Theory bodyFullAssignTuple
 Ancestors
+  annassignRelayoutSource[qualified]
+  vyperTypeValues[qualified]
+  memoryValueTyping[qualified]
   assignPlaceLayoutHeight bodyGhostSiteFragment loweringParamPrefix[qualified] ctorCallFreeRules[qualified]
   compilerInstructionSuffix[qualified] externalEntryShape[qualified]
   exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
@@ -2126,7 +2129,11 @@ Resume tuple_immutable_normalized_prefix[copy]:
        (qspecl_then [`xs`,`type_memory_size stv`] match_mp_tac) >>
      conj_tac >> first_assum ACCEPT_TAC) >>
   `w2n ((n2w b):bytes32) = b` by simp[] >>
-  `val_wf stv v /\ val_wf dtv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_wf stv v /\ val_wf dtv v` by
+    (qpat_assum `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory stv v _ mem`
+       (qspec_then `s.vs_memory` mp_tac) >>
+     (impl_tac >- simp[bodyPtrDefsTheory.mem_agree_outside_def]) >> strip_tac >>
+     drule_all_then ACCEPT_TAC memoryValueTypingTheory.widened_memory_value_wf) >>
   `compile_store_memory_typed ce (Var root) dty (Var xs) sty sm = ((),su)` by metis_tac[] >>
   qunabbrev_tac `n` >>
   drule (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrTheory.compile_store_memory_typed_origin_ptr_path) >>
@@ -2185,14 +2192,16 @@ QED
 
 Resume tuple_immutable_normalized_prefix[source]:
   markerLib.RESUME_TAC >>
-  gen_tac >> disch_tac >>
-  irule robustCopyTransportPtrTheory.robust_val_in_memory_exterior_frame >>
-  (conj_tac >- metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
-  qexistsl_tac [`s.vs_memory`,`u.vs_memory`,`tn.t_mem`,`tn1.t_mem`,
-                `{i | b <= i /\ i < b+n}`] >>
+  match_mp_tac (Q.SPECL [`tn.t_mem`,`tn1.t_mem`,`s.vs_memory`,`u.vs_memory`,
+    `{i | b <= i /\ i < b+n}`,`stv`,`v`,`w2n sw`]
+    robustCopyTransportPtrTheory.robust_val_in_memory_exterior_frame) >>
+  `val_in_memory stv v (w2n sw) s.vs_memory` by
+    (first_assum irule >> simp[mem_agree_outside_def]) >>
+  `val_wf stv v` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   simp[] >>
   `val_footprint stv v <= type_memory_size stv` by
-    metis_tac[exprSimPropsTheory.val_footprint_le,valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC) >>
   rpt strip_tac >> decide_tac
 QED
 
@@ -3375,10 +3384,10 @@ Theorem tuple_immutable_word_stmt_post[local]:
     (u with vs_inst_idx := LENGTH sb.cs_current_insts)
 Proof
   strip_tac >>
-  `immutable_value_admissible tv v` by (irule evaluated_immutable_admissible >> metis_tac[]) >>
   `well_formed_type_value tv` by metis_tac[evaluate_type_well_formed_type_value] >>
   drule_all stmtSimDeclStoreTheory.typed_word_store >>
   disch_then (qspecl_then [`off`,`s`] strip_assume_tac) >>
+  `immutable_value_admissible tv v` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `immutable_value_bytes_rel tv v (mem_bytes_at off (type_memory_size tv) u.vs_memory)` by
     (irule immutable_memory_bytes >> simp[]) >>
   `~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -4086,7 +4095,9 @@ Proof
     (rpt gen_tac >> simp[loweringStateRelDefsTheory.regions_disjoint_def] >>
      qpat_assum `!p len. _ \/ _ ==> mem_bytes_at p len u.vs_memory = _`
        (qspecl_then [`p`,`n`] mp_tac) >> simp[]) >>
-  `val_wf tv vi` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_in_memory tv vi a s.vs_memory` by
+    (first_assum irule >> simp[mem_agree_outside_def]) >>
+  `val_wf tv vi` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `!mem. mem_agree_outside tf.t_mem u.vs_memory mem ==> val_in_memory tv vi off mem` by
     (rpt strip_tac >> irule robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
      simp[] >> qexistsl_tac [`s.vs_memory`,`u.vs_memory`,`type_memory_size tv`,`a`,`tn.t_mem`,`tf.t_mem`] >>
@@ -4094,7 +4105,7 @@ Proof
      qpat_assum `!x. x IN tf.t_mem <=> _` (qspec_then `off+i` mp_tac) >>
      simp[] >> decide_tac) >>
   `val_in_memory tv vi off u.vs_memory` by metis_tac[mem_agree_outside_def] >>
-  `immutable_value_admissible tv vi` by metis_tac[evaluated_immutable_admissible] >>
+  `immutable_value_admissible tv vi` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `immutable_value_bytes_rel tv vi (mem_bytes_at off (type_memory_size tv) u.vs_memory)` by
     metis_tac[immutable_memory_bytes,evaluate_type_well_formed_type_value] >>
   `!i. off <= i /\ i < off + type_memory_size tv /\ i IN tf.t_mem ==>
@@ -5902,8 +5913,9 @@ Theorem tuple_runtime_header_clean[local]:
   !i. a <= i /\ i < a+32 ==> i NOTIN dirty
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `val_in_memory tv v a mem` by (first_assum irule >> simp[mem_agree_outside_def]) >>
   `well_formed_type_value tv /\ val_wf tv v` by
-    metis_tac[evaluate_type_well_formed_type_value,valueEncodingTypingTheory.value_has_type_val_wf] >>
+    metis_tac[evaluate_type_well_formed_type_value,cj 1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `!j. j < type_memory_size tv /\ a+j IN dirty ==> mem_dead_bytes mem a tv (a+j)` by
     (mp_tac (Q.SPECL [`tv`,`v`,`a`,`mem`,`dirty`]
        immutableRepSensitivityTheory.body_assign_immutable_rep_sensitivity) >> simp[]) >>
@@ -5928,7 +5940,9 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt strip_tac >>
   `val_in_memory stv v off m` by
     (irule robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
-     simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+     `val_in_memory stv v a mem` by (first_assum irule >> simp[mem_agree_outside_def]) >>
+     drule_all (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >> strip_tac >>
+     simp[] >>
      qexistsl_tac [`mem`,`mem'`,`n`,`a`,`dirty`,`dirty'`] >>
      simp[] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
   `val_in_memory dtv v off m /\
@@ -5991,8 +6005,9 @@ Theorem tuple_immutable_runtime_bytes_joint[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `val_in_memory stv vi a s.vs_memory` by metis_tac[mem_agree_outside_def] >>
+  `val_wf stv vi` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `val_footprint stv vi <= type_memory_size stv` by
-    metis_tac[exprSimPropsTheory.val_footprint_le,valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC) >>
   `a + val_footprint stv vi < dimword (:256) /\
    off + type_memory_size dtv < dimword (:256)` by decide_tac >>
   mp_tac (Q.INST [`b` |-> `off`, `v` |-> `vi`, `tenv` |-> `get_tenv cx`]
@@ -6083,7 +6098,7 @@ Resume tuple_immutable_runtime_bytes_joint[stmt_post]:
   `stmt_post H ctx fn cx lctx ce ce sa sb st s (INL ()) fin
      (q with vs_inst_idx := LENGTH sb.cs_current_insts)` suffices_by
     simp[] >>
-  `immutable_value_admissible dtv vi` by metis_tac[evaluated_immutable_admissible] >>
+  `immutable_value_admissible dtv vi` by metis_tac[evaluated_immutable_admissible, valueInfMemoryTheory.evaluated_typed_memory_no_inf] >>
   `(q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
       vs_immutables := s.vs_immutables; vs_prev_bb := s.vs_prev_bb;
       vs_current_bb := s.vs_current_bb; vs_inst_idx := s.vs_inst_idx|>) = s` by
@@ -7407,7 +7422,7 @@ val use_tuple_composite_snapshot =
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   use_tuple_snapshot;
 
-Theorem tuple_assign_exact_store_head_with_support:
+Theorem tuple_assign_exact_store_head_with_support[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -8105,8 +8120,9 @@ Proof
     `type_memory_bytes cenv sty = type_memory_size stv` by
       (first_assum irule >> first_assum ACCEPT_TAC) >>
     `val_wf stv vi` by
-      (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
-       first_assum ACCEPT_TAC)) >>>
+      (`val_in_memory stv vi addr m.vs_memory` by
+         (first_assum irule >> simp[mem_agree_outside_def,Abbr `addr`]) >>
+       drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf))) >>>
   HEADGOAL (
     `addr + type_memory_size stv < dimword (:256) /\
       w2n w' + type_memory_size stv < dimword (:256)` by
@@ -9286,10 +9302,11 @@ Proof
                 (LIST_CONJ [run,horizon,wf,fits,write])))))))) >>>
   HEADGOAL (sg `~block_is_terminated sm`) >>>
   HEADGOAL (
-    qpat_assum `compile_store_slots cenv op0 (FST target_r) sty tr target_cs = ((),sm)` (fn compile =>
-      qpat_assum `acyclic_struct_metadata cenv.ce_struct_fields` (fn metadata =>
-        ACCEPT_TAC (MATCH_MP (cj 1 stmtSimAssignStorageSparseTheory.store_slots_open)
-          (CONJ compile metadata))))) >>>
+    drule (cj 1 stmtSimAssignStorageSparseTheory.store_slots_open) >>
+     disch_then (qspec_then `get_tenv cx` MATCH_MP_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `get_tenv cx` >> simp[SUBMAP_REFL] >>
+     qpat_assum `EVERY (assignable_type _) (sty::_)` mp_tac >> simp[NoAsms]) >>>
   HEADGOAL (qexistsl_tac [`q`,`Gq`,`tq`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>>
   HEADGOAL (
     sg `expr_sim_inv_mods cenv.ce_modules cenv cx env fin /\ fin with gas_obs := [] = fin /\
@@ -9558,7 +9575,11 @@ Proof
     finish_tuple_exact_cursor_post) >>>
 
   HEADGOAL (
-    drule_all_then mp_tac tuplePlaceWriteSourceFactsTheory.tuple_place_linked_write_outcome >>
+    `assignable_type (get_tenv cx) sty` by
+      (qpat_assum `EVERY (assignable_type (get_tenv cx)) (sty::_)` mp_tac >> simp[NoAsms]) >>
+    `value_no_inf stv vi` by
+      (drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
+    drule_all tuplePlaceWriteSourceFactsTheory.tuple_place_linked_write_outcome >>
     simp[NoAsms] >>
     disch_then (qx_choosel_then [`tr`,`slot`,`tv`] strip_assume_tac)) >>>
   HEADGOAL (sg `w' = slot /\ FST (SND target_r) = SOME (slot_loc tr) /\ tv = stv`) >>>
@@ -9780,10 +9801,11 @@ Proof
     qpat_assum `w2n (n2w addr:256 word) = addr` (fn eq => pure_rewrite_tac[eq]) >>
     first_assum ACCEPT_TAC) >>>
   HEADGOAL (
-    qpat_assum `value_has_type stv vi`
-      (qx_choose_then `writes` assume_tac o
-       REWRITE_RULE [optionTheory.IS_SOME_EXISTS] o
-       MATCH_MP (cj 1 vyperTypingTheory.value_has_type_equiv))) >>>
+    `val_in_memory stv vi addr m.vs_memory` by
+      (first_assum irule >> simp[mem_agree_outside_def,Abbr `addr`]) >>
+    drule_all_then assume_tac valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+    drule_all_then (qx_choose_then `writes` assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS])
+       (cj 1 vyperTypingTheory.value_has_type_equiv)) >>>
   HEADGOAL (
     mp_tac (Q.SPECL [`cenv`,`get_tenv cx`,`sty`,`stv`,`vi`,`op0`,
       `FST (target_r : operand # data_location option # place_ty option)`,`tr`,
@@ -12717,8 +12739,7 @@ Proof
   simp[is_bytestring_type_def,SimpLHS] >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (qx_choosel_then [`pt`,`rt`] strip_assume_tac))) >>
-  `value_has_type rt v' /\ val_wf rt v'` by
-    simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  `value_has_type rt v'` by simp[] >>
   `?tvs. rt = TupleTV tvs /\
      LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) tys tvs` by
     (qpat_assum `evaluate_type _ (TupleT tys) = SOME rt` mp_tac >>
@@ -12742,6 +12763,11 @@ Proof
      w2n w + type_memory_size (TupleTV tvs) < dimword (:256) /\
      (!mem. mem_agree_outside tn'.t_mem v.vs_memory mem ==>
        val_in_memory (TupleTV tvs) v' (w2n w) mem)` by suspend "rhs_buffer" >>
+  `val_in_memory (TupleTV tvs) v' (w2n w) v.vs_memory` by fs[mem_agree_outside_def] >>
+  `val_wf rt v'` by
+    (qpat_assum `rt = TupleTV tvs` SUBST1_TAC >>
+     qpat_assum `val_in_memory (TupleTV tvs) v' (w2n w) v.vs_memory`
+       (mp_then Any MATCH_MP_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >> fs[]) >>
   `?vs. v' = ArrayV (TupleV vs) /\ values_have_types tvs vs` by
     (Cases_on `v'` >> gvs[vyperTypingTheory.value_has_type_inv] >>
      Cases_on `a` >> gvs[vyperTypingTheory.value_has_type_inv]) >>
@@ -13697,7 +13723,7 @@ Proof
        `assignable_type (get_tenv cx) dty`,
        `evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs)`] >>
      POP_ASSUM_LIST kall_tac >> simp[type_widens_to_def] >>
-     metis_tac[cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable,
+     metis_tac[cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable,
        vyperTypeSystemTheory.well_formed_type_def,optionTheory.IS_SOME_EXISTS]) >>
   `!j. j < LENGTH tys ==> value_has_type (EL j tvs) (EL j vs)` by
     fs[values_have_types_LIST_REL,LIST_REL_EL_EQN] >>
@@ -13909,7 +13935,11 @@ Proof
          simp[NoAsms,Abbr `a`,Abbr `n`,valueEncodingProofsTheory.type_memory_size_list_sum] >>
          decide_tac) >>
       `val_wf (EL j tvs) (EL j vs)` by
-        (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
+        (`val_in_memory (EL j tvs) (EL j vs) a s.vs_memory` by
+           (first_assum irule >> simp[mem_agree_outside_def,Abbr `a`]) >>
+         `value_has_type (EL j tvs) (EL j vs)` by
+           (qpat_assum `!j. j < LENGTH tys ==> value_has_type (EL j tvs) (EL j vs)` irule >> simp[]) >>
+         drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
       `mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
         (`w2n w + (a - w2n w) = a /\ a - w2n w + n <= type_memory_size_list tvs` by decide_tac >>
          `!mem. TAKE n (DROP (a-w2n w) (mem_bytes_at (w2n w) (type_memory_size_list tvs) mem)) =
@@ -14354,16 +14384,19 @@ Proof
                    mem_bytes_at a n mem` by simp[abiCanonicalHeadSizeTheory.mem_bytes_at_window] >>
             pop_assum (fn th => rewrite_tac [GSYM th]) >> simp[]) >>
          `val_wf (EL j tvs) (EL j vs)` by
-           (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
-            qpat_assum `values_have_types tvs vs` mp_tac >>
-            simp[NoAsms,values_have_types_LIST_REL,LIST_REL_EL_EQN] >>
-            strip_tac >> first_assum irule >> simp[]) >>
+           (`val_in_memory (EL j tvs) (EL j vs) a s.vs_memory` by
+              (first_assum irule >> simp[mem_agree_outside_def,Abbr `a`]) >>
+            `value_has_type (EL j tvs) (EL j vs)` by
+              (fs[values_have_types_LIST_REL,LIST_REL_EL_EQN] >> first_assum irule >> decide_tac) >>
+            drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
          MATCH_MP_TAC robustCopyTransportPtrTheory.robust_val_in_memory_decreasing_taint_transport >>
          qexistsl_tac [`a`,`n`,`tn.t_mem`,`s.vs_memory`] >>
          simp[Abbr `n`,exprSimPropsTheory.val_footprint_le]) >>
       reverse (Cases_on `wr`)
       >- (rename1 `write_place cx p (EL i vs) mid = (INR exc,ff)` >>
       `well_typed_target env head (EL i dtys)` by simp[GSYM well_typed_target_def] >>
+      `value_no_inf (EL i dtvs) (EL i vs)` by
+        (drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
       drule_all tuplePlaceWriteSourceFactsTheory.tuple_place_linked_write_outcome >>
       disch_then (DISJ_CASES_THEN2 mp_tac
         (qx_choosel_then [`tr`,`slot`,`dtv`] strip_assume_tac))
@@ -14506,7 +14539,9 @@ Proof
       `type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i dtvs)` by
         (first_assum irule >> first_assum ACCEPT_TAC) >>
       `?writes. encode_value (EL i dtvs) (EL i vs) = SOME writes` by
-        metis_tac[cj 1 vyperTypingTheory.value_has_type_equiv,optionTheory.IS_SOME_EXISTS] >>
+        (rewrite_tac[GSYM optionTheory.IS_SOME_EXISTS] >>
+         irule (cj 1 vyperTypingTheory.value_has_type_equiv) >> simp[] >>
+         drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
       Cases_on `EL i tys = EL i dtys \/
                 (is_bytestring_type (EL i tys) /\ is_bytestring_type (EL i dtys))`
       >- (`~(EL i dtys <> EL i tys /\
@@ -14549,7 +14584,7 @@ Proof
              `evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs)`] >>
            POP_ASSUM_LIST kall_tac >>
            simp[type_widens_to_def] >>
-           metis_tac[cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable,
+           metis_tac[cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable,
              vyperTypeSystemTheory.well_formed_type_def,optionTheory.IS_SOME_EXISTS]) >>
         `0 < type_slot_size (EL i tvs)` by
           (qpat_assum `assignable_type (get_tenv cx) (EL i tys)` (fn assignable =>
@@ -14990,11 +15025,11 @@ Proof
                     decide_tac) >>
                  `mem_bytes_at a n q.vs_memory = mem_bytes_at a n sp.vs_memory` by simp[] >>
                  `val_wf (EL j tvs) (EL j vs)` by
-                   (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
-                    qpat_assum `values_have_types tvs vs` mp_tac >>
-                    simp[NoAsms,values_have_types_LIST_REL,LIST_REL_EL_EQN] >>
-                    disch_then (qspec_then `j` match_mp_tac o CONJUNCT2) >>
-                    first_assum ACCEPT_TAC) >>
+                   (`val_in_memory (EL j tvs) (EL j vs) a sp.vs_memory` by
+                      (first_assum irule >> simp[mem_agree_outside_def,Abbr `a`]) >>
+                    `value_has_type (EL j tvs) (EL j vs)` by
+                      (fs[values_have_types_LIST_REL,LIST_REL_EL_EQN] >> first_assum irule >> decide_tac) >>
+                    drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
                  MATCH_MP_TAC robustCopyTransportPtrTheory.robust_val_in_memory_decreasing_taint_transport >>
                  qexistsl [`a`,`n`,`tp.t_mem`,`sp.vs_memory`] >>
                  simp [Abbr `n`,exprSimPropsTheory.val_footprint_le] >>
@@ -15216,7 +15251,11 @@ Proof
                    (qpat_assum `evaluate_type (get_tenv cx) (EL i dtys) = SOME tv'` mp_tac >>
                     qpat_assum `evaluate_type (get_tenv cx) (EL i dtys) = SOME (EL i dtvs)`
                       (fn th => simp[NoAsms,th,EQ_SYM_EQ])) >>
-                 simp[] >> conj_tac >> irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
+                 `val_in_memory (EL i tvs) (EL i vs) source_addr sp.vs_memory` by
+                   (first_assum irule >> simp[mem_agree_outside_def,Abbr `source_addr`]) >>
+                 `val_wf (EL i tvs) (EL i vs)` by
+                   drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
+                 drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
               `type_memory_bytes cenv (EL i dtys) = type_memory_size tv'` by
                 (qpat_assum `expr_sim_inv_mods mods cenv cx env mid`
                    (mp_then Any (irule o cj 3) internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
@@ -16057,7 +16096,9 @@ Proof
       `type_memory_bytes cenv (EL i dtys) = type_memory_size (EL i dtvs)` by
         (first_assum irule >> first_assum ACCEPT_TAC) >>
       `?writes. encode_value (EL i dtvs) (EL i vs) = SOME writes` by
-        metis_tac[cj 1 vyperTypingTheory.value_has_type_equiv,optionTheory.IS_SOME_EXISTS] >>
+        (rewrite_tac[GSYM optionTheory.IS_SOME_EXISTS] >>
+         irule (cj 1 vyperTypingTheory.value_has_type_equiv) >> simp[] >>
+         drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
       Cases_on `EL i tys = EL i dtys \/
                 (is_bytestring_type (EL i tys) /\ is_bytestring_type (EL i dtys))`
       >- (`~(EL i dtys <> EL i tys /\
@@ -16100,7 +16141,7 @@ Proof
              `evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs)`] >>
            POP_ASSUM_LIST kall_tac >>
            simp[type_widens_to_def] >>
-           metis_tac[cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable,
+           metis_tac[cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable,
              vyperTypeSystemTheory.well_formed_type_def,optionTheory.IS_SOME_EXISTS]) >>
         `0 < type_slot_size (EL i tvs)` by
           (qpat_assum `assignable_type (get_tenv cx) (EL i tys)` (fn assignable =>
@@ -16214,7 +16255,9 @@ Proof
              (irule_at Any) >>
            qexistsl_tac [`EL i vs`,`st0`] >> simp[]) >>
         `~block_is_terminated write_cs` by
-          (drule (cj 1 stmtSimAssignStorageSparseTheory.store_slots_open) >> simp[]) >>
+          (qpat_assum `compile_store_slots cenv _ (FST place_result) (EL i dtys) _ _ = ((),_)`
+             (mp_then Any (qspec_then `get_tenv cx` MATCH_MP_TAC) (cj 1 stmtSimAssignStorageSparseTheory.store_slots_open)) >>
+           simp[] >> qexists_tac `get_tenv cx` >> simp[SUBMAP_REFL]) >>
         `!n b cap. local_region cenv ff.scopes q n b cap <=>
                      local_region cenv mid.scopes sp n b cap` by
           (qpat_assum `ff.scopes = mid.scopes` (fn eq => rewrite_tac[eq]) >>
@@ -16538,7 +16581,9 @@ Proof
              (irule_at Any) >>
            qexistsl_tac [`EL i vs`,`st0`] >> simp[]) >>
         `~block_is_terminated write_cs` by
-          (drule (cj 1 stmtSimAssignStorageSparseTheory.store_slots_open) >> simp[]) >>
+          (qpat_assum `compile_store_slots cenv _ (FST place_result) (EL i dtys) _ _ = ((),_)`
+             (mp_then Any (qspec_then `get_tenv cx` MATCH_MP_TAC) (cj 1 stmtSimAssignStorageSparseTheory.store_slots_open)) >>
+           simp[] >> qexists_tac `get_tenv cx` >> simp[SUBMAP_REFL]) >>
         `!x. not_fresh_at place_cs x ==> lookup_var x q = lookup_var x sp /\
           FLOOKUP Gq x = FLOOKUP Gp x /\ op_taint tq (Var x) = op_taint tp (Var x)` by
           (rpt strip_tac >>
@@ -16632,10 +16677,11 @@ Proof
               simp[NoAsms,Abbr `aj`,Abbr `nj`,valueEncodingProofsTheory.type_memory_size_list_sum] >>
               decide_tac) >>
            `val_wf (EL j tvs) (EL j vs)` by
-             (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
-              qpat_assum `values_have_types tvs vs` mp_tac >>
-              simp[NoAsms,values_have_types_LIST_REL,LIST_REL_EL_EQN] >>
-              strip_tac >> first_assum irule >> simp[]) >>
+             (`val_in_memory (EL j tvs) (EL j vs) aj sp.vs_memory` by
+                (first_assum irule >> simp[mem_agree_outside_def,Abbr `aj`]) >>
+              `value_has_type (EL j tvs) (EL j vs)` by
+                (fs[values_have_types_LIST_REL,LIST_REL_EL_EQN] >> first_assum irule >> decide_tac) >>
+              drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
            `mem_bytes_at aj nj q.vs_memory = mem_bytes_at aj nj sp.vs_memory` by
              (`w2n w + (aj - w2n w) = aj /\ aj - w2n w + nj <= type_memory_size_list tvs` by decide_tac >>
               `!mem. TAKE nj (DROP (aj-w2n w) (mem_bytes_at (w2n w) (type_memory_size_list tvs) mem)) =
@@ -16982,8 +17028,11 @@ Proof
      (qx_choosel_then [`snap_id'`,`snap_base'`,`snap_cap'`] strip_assume_tac)
      (map_every assume_tac o CONJUNCTS)) >>
    `val_wf (TupleTV tvs) (ArrayV (TupleV vs))` by
-     (irule valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
-      simp[vyperTypingTheory.value_has_type_def]) >>
+     (`val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) (w2n w) t.vs_memory` by
+        (simp[valueEncodingPropsTheory.val_in_memory_tuple] >>
+         first_assum irule >> simp[mem_agree_outside_def]) >>
+      `value_has_type (TupleTV tvs) (ArrayV (TupleV vs))` by simp[vyperTypingTheory.value_has_type_def] >>
+      drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
    `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
       val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) (w2n w) mem` by
      (`val_footprint (TupleTV tvs) (ArrayV (TupleV vs)) <= type_memory_size_list tvs` by
@@ -17476,7 +17525,7 @@ Resume tuple_widened_nested_write_kept[computed_immutable_write]:
        `evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs)`] >>
      POP_ASSUM_LIST kall_tac >>
      simp[type_widens_to_def] >>
-     metis_tac[cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable,
+     metis_tac[cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable,
        vyperTypeSystemTheory.well_formed_type_def,optionTheory.IS_SOME_EXISTS]) >>
   `if is_word_type (EL i tys) then
       copy_old_operand place_cs (EL i elems) /\

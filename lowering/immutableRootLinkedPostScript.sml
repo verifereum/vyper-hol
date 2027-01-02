@@ -1,6 +1,7 @@
 (* Restore the linked statement relation across a root immutable write. *)
 Theory immutableRootLinkedPost
 Ancestors
+  valueInfMemory[qualified]
   immutableRegionTypingProps placeMemoryProtectedFrame
   vyperBareGlobalName stateRelProj exprBodyPreProps localPtrsProps
   immutableDeployAssignStateFrame immutableDeployAssignSourceFrame
@@ -93,7 +94,7 @@ Proof
   `state_well_typed es` by fs[expr_sim_inv_mods_def] >>
   drule_all_then strip_assume_tac state_well_typed_immutables_ALOOKUP >>
   drule_all_then strip_assume_tac imms_well_typed_get_source_immutables >>
-  irule value_has_type_memory_wf >> simp[]
+  drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)
 QED
 
 Theorem immutable_root_linked_sep[local]:

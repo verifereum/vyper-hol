@@ -3,6 +3,7 @@
    Neither branch installs the loop scope. *)
 Theory bodyFullForArrayReachedCopy
 Ancestors
+  memoryValueTyping[qualified]
   bodyFullForArrayMemoryCopy bodyFullForArrayCodeElement forArrayIteratorSource
   bodyInvSplit exprSimHypsDefs loweringStateRelDefs loweringPosts bodyPtrDefs
   stmtLowering compileEnv freshWrites typedMemoryCopy fragGasOriginPtrLoop
@@ -165,7 +166,8 @@ Proof
   `value_has_type dtv v` by
     (drule_all type_widens_to_value_has_type >> simp[]) >>
   qexistsl [`v`,`t`,`Gf`,`tnf`] >>
-  simp[value_has_type_val_wf] >> metis_tac[]
+  drule_all (cj 1 memoryValueTypingTheory.arg_type_fits_val_wf) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem for_code_array_element_staged:

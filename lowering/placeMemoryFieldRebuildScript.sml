@@ -1,5 +1,6 @@
 Theory placeMemoryFieldRebuild
 Ancestors
+  valueInfMemory
   compileEnv placeMemoryIndexRebuild placeMemoryTypedBase loweringPosts valueEncoding valueEncodingDefs
   vyperTyping alist list rich_list arithmetic valueEncodingTyping
 
@@ -43,8 +44,8 @@ Proof
      Induct_on `ftypes` >> simp[] >> gen_tac >> PairCases_on `h` >> simp[]) >> gvs[] >>
   `struct_has_type (ZIP (names,tvs)) fields /\
    fields_val_wf fields (ZIP (names,tvs))` by
-    (gvs[value_has_type_def] >>
-     metis_tac[cj 5 value_has_type_val_wf]) >>
+    (drule_all (cj 1 typed_value_in_memory_wf) >>
+     gvs[value_has_type_def, val_wf_def]) >>
   drule_all typed_memory_struct_values >> strip_tac >> gvs[] >>
   qspecl_then [`names`, `tvs`, `vs`] mp_tac mem_field_offset_update_zip >> simp[] >>
   disch_then drule >> disch_then (qspec_then `z` strip_assume_tac) >>

@@ -317,9 +317,10 @@ Proof
 QED
 
 Theorem is_comparable_type_inv[local]:
-  !ty. is_comparable_type ty ⇔ (∃b. ty = BaseT b) ∨ (∃fid. ty = FlagT fid)
+  !ty. is_comparable_type ty ⇔ (∃b. ty = BaseT b ∧ b ≠ BytesInfT ∧ b ≠ StringInfT) ∨
+    (∃fid. ty = FlagT fid)
 Proof
-  gen_tac >> Cases_on `ty` >- (simp[is_comparable_type_def] >> metis_tac[]) >>
+  gen_tac >> Cases_on `ty` >- (Cases_on `b` >> simp[is_comparable_type_def]) >>
   simp[is_comparable_type_def]
 QED
 
@@ -372,7 +373,8 @@ Theorem comparable_eq_bool[local]:
 Proof
   simp[Excl "is_comparable_type_def", is_comparable_type_inv] >>
   strip_tac >> gvs[evaluate_type_def, AllCaseEqs()] >>
-  simp[Once evaluate_binop_def]
+  simp[Once evaluate_binop_def] >>
+  Cases_on `b` >> gvs[evaluate_type_def, AllCaseEqs()] >> simp[Once evaluate_binop_def]
 QED
 
 Theorem fitted_comparable_eq_bool[local]:
@@ -3029,6 +3031,87 @@ QED
 
 (* ===== ABI encode success typing bound helpers ===== *)
 
+Theorem abi_bounded_array_leaves[local]:
+  !bd tv. (!v. value_has_type tv v ==> inf_leaves_ok P tv v) /\
+    default_inf_leaves_ok P tv ==>
+    default_inf_leaves_ok P (ArrayTV tv bd) /\
+    !v. value_has_type (ArrayTV tv bd) v ==> inf_leaves_ok P (ArrayTV tv bd) v
+Proof
+  rpt gen_tac >> strip_tac >>
+  `(!vs. all_have_type tv vs ==> all_inf_leaves_ok P tv vs) /\
+   (!n kvs. sparse_has_type tv n kvs ==> sparse_inf_leaves_ok P tv kvs)` by
+    (conj_tac >- (Induct >> simp[value_has_type_def, inf_leaves_ok_def]) >>
+     gen_tac >> Induct >> simp[FORALL_PROD, value_has_type_def, inf_leaves_ok_def]) >>
+  Cases_on `bd` >> simp[default_inf_leaves_ok_def] >>
+  Cases >> simp[value_has_type_def] >> rename1 `ArrayV av` >>
+  Cases_on `av` >> simp[value_has_type_def, inf_leaves_ok_def] >> metis_tac[]
+QED
+
+Theorem abi_bounded_list_leaves:
+  !tvs. EVERY (\tv. default_inf_leaves_ok P tv /\
+                    !v. value_has_type tv v ==> inf_leaves_ok P tv v) tvs ==>
+    (defaults_inf_leaves_ok P tvs /\
+     !vs. values_have_types tvs vs ==> values_inf_leaves_ok P tvs vs) /\
+    (!names. LENGTH names = LENGTH tvs ==>
+      default_fields_inf_leaves_ok P (ZIP (names,tvs)) /\
+      !fs. struct_has_type (ZIP (names,tvs)) fs ==> fields_inf_leaves_ok P (ZIP (names,tvs)) fs)
+Proof
+  Induct >> simp[default_inf_leaves_ok_def] >> rpt strip_tac >> gvs[]
+  >> TRY (Cases_on `vs` >> gvs[value_has_type_def, inf_leaves_ok_def] >> NO_TAC) >>
+  TRY (Cases_on `fs` >> simp[inf_leaves_ok_def] >> NO_TAC) >>
+  Cases_on `names` >> gvs[default_inf_leaves_ok_def] >> res_tac >> gvs[] >>
+  Cases_on `fs` >> simp[value_has_type_def, inf_leaves_ok_def] >>
+  rename1 `fields_inf_leaves_ok _ _ (entry::_)` >>
+  PairCases_on `entry` >> gvs[value_has_type_def, inf_leaves_ok_def]
+QED
+
+Theorem abi_bounded_inf_leaves:
+  (!tenv ty tv. evaluate_type tenv ty = SOME tv /\
+     vyper_abi_size_bound tenv ty < 2 ** 256 ==>
+     default_inf_leaves_ok abi_inf_leaf_fits tv /\
+     !v. value_has_type tv v ==> inf_leaves_ok abi_inf_leaf_fits tv v) /\
+  (!tenv tys acc tvs. evaluate_types tenv tys acc = SOME tvs /\
+    vyper_abi_size_bound_list tenv tys < 2 ** 256 /\
+    EVERY (\tv. default_inf_leaves_ok abi_inf_leaf_fits tv /\
+      !v. value_has_type tv v ==> inf_leaves_ok abi_inf_leaf_fits tv v) acc ==>
+    EVERY (\tv. default_inf_leaves_ok abi_inf_leaf_fits tv /\
+      !v. value_has_type tv v ==> inf_leaves_ok abi_inf_leaf_fits tv v) tvs)
+Proof
+  ho_match_mp_tac evaluate_type_ind >> rpt conj_tac >> rpt gen_tac
+  >- (Cases_on `bt` >> simp[evaluate_type_def, vyper_abi_size_bound_def, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[default_inf_leaves_ok_def, inf_leaves_ok_def] >>
+      rename1 `BytesT bd` >> Cases_on `bd` >>
+      gvs[evaluate_type_def, inf_leaves_ok_def, default_inf_leaves_ok_def])
+  >- (simp[evaluate_type_def, vyper_abi_size_bound_def, AllCaseEqs(), PULL_EXISTS] >>
+      rpt strip_tac >> gvs[default_inf_leaves_ok_def] >>
+      imp_res_tac abi_bounded_list_leaves >> simp[] >>
+      Cases_on `v` >> gvs[value_has_type_def] >> rename1 `ArrayV av` >>
+      Cases_on `av` >> gvs[value_has_type_def, inf_leaves_ok_def])
+  >- (Cases_on `bd` >> simp[evaluate_type_def, vyper_abi_size_bound_def, AllCaseEqs(), PULL_EXISTS] >>
+      rpt strip_tac >> gvs[] >>
+      Cases_on `n` >> gvs[default_inf_leaves_ok_def, value_has_type_inv, inf_leaves_ok_def, MULT] >>
+      TRY (Cases_on `v` >> gvs[value_has_type_def] >> rename1 `ArrayV av` >>
+           Cases_on `av` >> gvs[value_has_type_def, inf_leaves_ok_def] >> NO_TAC) >>
+      `vyper_abi_size_bound tenv ty < 2 ** 256` by
+        (Cases_on `vyper_is_dynamic tenv ty` >> gvs[] >> decide_tac) >>
+      res_tac >> gvs[] >> drule_all abi_bounded_array_leaves >> simp[])
+  >- (strip_tac >> rpt gen_tac >>
+      simp[evaluate_type_def, vyper_abi_size_bound_def, AllCaseEqs(), PULL_EXISTS] >>
+      rpt strip_tac >> gvs[default_inf_leaves_ok_def] >>
+      `LENGTH (MAP FST args) = LENGTH tvs` by
+        (drule evaluate_types_LIST_REL >> strip_tac >> imp_res_tac LIST_REL_LENGTH >> gvs[]) >>
+      drule_all abi_bounded_list_leaves >> strip_tac >> res_tac >> simp[] >>
+      Cases_on `v` >> gvs[value_has_type_def, inf_leaves_ok_def])
+  >- (simp[evaluate_type_def, AllCaseEqs()] >> rpt strip_tac >>
+      gvs[default_inf_leaves_ok_def, value_has_type_inv, inf_leaves_ok_def] >>
+      Cases_on `v` >> simp[inf_leaves_ok_def])
+  >- simp[evaluate_type_def, default_inf_leaves_ok_def, inf_leaves_ok_def]
+  >- (rw[evaluate_type_def, EVERY_MEM] >> gvs[MEM_REVERSE]) >>
+  rpt strip_tac >> gvs[evaluate_type_def, vyper_abi_size_bound_def, AllCaseEqs()] >>
+  Cases_on `vyper_is_dynamic tenv ty` >> gvs[] >>
+  first_x_assum irule >> simp[] >> rpt conj_tac >> TRY decide_tac
+QED
+
 Theorem evaluate_abi_encode_bytes_success_type_bound[local]:
   evaluate_abi_encode_bytes tenv typ vin = INL bs ∧
   evaluate_type tenv typ = SOME tv ∧
@@ -3042,8 +3125,9 @@ Proof
   rw[evaluate_abi_encode_bytes_def, AllCaseEqs(), LET_THM] >>
   gvs[evaluate_type_def, value_has_type_def,
       abi_encode_method_id_size_def] >>
-  drule (cj 1 vyper_to_abi_enc_length_bound) >>
-  disch_then drule >> simp[]
+  `vyper_abi_size_bound tenv typ < 2 ** 256` by (simp[] >> decide_tac) >>
+  drule_all (cj 1 abi_bounded_inf_leaves) >> strip_tac >> res_tac >>
+  drule_all (cj 1 vyper_to_abi_enc_length_bound) >> simp[] >> decide_tac
 QED
 
 Theorem MAP_evaluate_type_LIST_REL[local]:
@@ -3069,8 +3153,13 @@ Proof
   rw[evaluate_abi_encode_bytes_def, AllCaseEqs(), LET_THM] >>
   gvs[evaluate_type_def, value_has_type_def, vyper_abi_size_bound_def,
       abi_encode_method_id_size_def] >>
-  qspecl_then [`tenv`, `ts`, `vs`, `avs`, `tvs`] mp_tac
-    (cj 2 vyper_to_abi_enc_length_bound) >> simp[] >> decide_tac
+  `evaluate_types tenv ts [] = SOME tvs` by
+    (gvs[evaluate_types_OPT_MMAP, OPT_MMAP_SOME_IFF, LIST_REL_EL_EQN,
+         EVERY_EL, EL_MAP, IS_SOME_EXISTS] >> rw[LIST_EQ_REWRITE, EL_MAP] >> res_tac >> simp[]) >>
+  `vyper_abi_size_bound_list tenv ts < 2 ** 256` by (simp[] >> decide_tac) >>
+  drule (cj 2 abi_bounded_inf_leaves) >> simp[] >> strip_tac >>
+  drule abi_bounded_list_leaves >> strip_tac >> res_tac >>
+  drule_all (cj 2 vyper_to_abi_enc_length_bound) >> simp[] >> decide_tac
 QED
 
 (* The tuple byte encoder is used only on the non-unwrapping path. *)

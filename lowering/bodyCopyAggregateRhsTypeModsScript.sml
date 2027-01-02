@@ -96,11 +96,17 @@ Theorem copy_abiencode_lowered_from_args_mods:
 Proof
   strip_tac >> drule alloc_limits_abi_encode_output >> strip_tac >>
   gvs[well_typed_type_builtin_args_def] >>
+  `abi_size_bound ce.ce_struct_fields
+    (if LENGTH args = 1 /\ ~ensure then lowered_value_type ce (HD args)
+     else TupleT (MAP (lowered_value_type ce) args)) < 2 ** 256` by
+    (irule abi_args_buffer_bound >>
+     qexists_tac `case mid of NONE => 0 | SOME _ => 4` >>
+     simp[] >> decide_tac) >>
   Cases_on `LENGTH args = 1 /\ ~ensure`
   >- (Cases_on `args` >> gvs[arg_type_fits_def, values_have_types_LIST_REL] >>
       gvs[evaluate_type_builtin_def, vyperABITheory.needs_external_call_wrap_def,
           CaseEq "sum", lowered_value_type_def] >>
-      drule_all abi_args_physical_singleton_capacity >>
+      drule_all (SIMP_RULE (srw_ss()) [] abi_args_physical_singleton_capacity) >>
       disch_then (qspec_then `mid` assume_tac) >>
       irule copy_abi_bytes_runtime_typed >> simp[]) >>
   `1 <= LENGTH args` by (Cases_on `args` >> fs[]) >>
@@ -108,7 +114,7 @@ Proof
     (simp[vyperABITheory.needs_external_call_wrap_def] >>
      metis_tac[arithmeticTheory.EQ_LESS_EQ]) >>
   gvs[evaluate_type_builtin_def, CaseEq "sum", lowered_value_type_def, SF ETA_ss] >>
-  drule_all abi_args_physical_tuple_capacity >>
+  drule_all (SIMP_RULE (srw_ss()) [] abi_args_physical_tuple_capacity) >>
   disch_then (qspec_then `mid` assume_tac) >>
   irule copy_abi_bytes_runtime_typed >>
   simp[] >>

@@ -183,7 +183,8 @@ Proof
       (initial_state am []) (FST H)` by
     (irule vyperCallFiniteStorageSupportTheory.storage_well_formed_on_target >>
      simp[initial_evaluation_context_def]) >>
-  fs[]
+  fs[] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem call_premises_deployed:
@@ -336,8 +337,7 @@ QED
 
 Triviality deploy_post_storage_ok:
   deploy_typing_ok tops am tx /\ deploy_state_rel tops deploy_bc am tx es /\
-  regions_consistent (FST H) /\
-  storage_locks_separated (FST H) (SND H) /\
+  horizon_ok H /\
   (lookup_account tx.target am.accounts).storage = empty_storage /\
   am.tStorage tx.target = empty_storage /\
   deploy_within H tops am tx es /\
@@ -346,6 +346,7 @@ Triviality deploy_post_storage_ok:
   storage_ok H am' tx
 Proof
   strip_tac >>
+  qpat_assum `horizon_ok H` (strip_assume_tac o REWRITE_RULE [horizon_ok_def]) >>
   qabbrev_tac `obs = SND (load_contract_trace
     (SOME (MAP SND (call_trace es))) gs am tx [(NONE, tops)] [])` >>
   `?obs'. load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
@@ -364,7 +365,8 @@ Proof
   `valid_horizon (deploy_evaluation_context tops am tx)
       (initial_state am []) H obs` by
     (simp[valid_horizon_def, storage_trace_horizon_def] >> BETA_TAC >>
-    conj_tac >- (irule deploy_empty_storage_well_formed_on >> simp[]) >>
+    conj_tac >- (irule deploy_empty_storage_well_formed_on >> simp[] >>
+                first_assum ACCEPT_TAC) >>
     qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
     simp[deploy_within_deploy_context, Abbr `obs`]) >>
   `storage_well_formed_on (deploy_evaluation_context tops am tx)
@@ -412,7 +414,7 @@ Proof
      qexists_tac `initial_evaluation_context am.sources am.layouts tx NONE` >>
      conj_tac >- simp[initial_evaluation_context_def] >>
      first_assum ACCEPT_TAC) >>
-  simp[storage_ok_def, horizon_ok_def] >> metis_tac[]
+  simp[storage_ok_def] >> metis_tac[]
 QED
 
 Theorem installed_deploy_world_storage_ok:
@@ -463,13 +465,14 @@ Proof
   strip_tac >>
   irule (CONJUNCT1 vyperLookupStorageTheory.slots_in_range_zero_reads) >>
   simp[vfmContextTheory.empty_transient_storage_def, empty_storage_def,
-       vyperStorageTheory.read_slot_def, lookup_storage_def]
+       vyperStorageTheory.read_slot_def, lookup_storage_def] >>
+  qexistsl_tac [`w2n slot`, `es'.rollback.tStorage tx.target`] >>
+  first_assum ACCEPT_TAC
 QED
 
 Triviality deploy_world_storage_ok:
   deploy_typing_ok tops am tx /\ deploy_state_rel tops deploy_bc am tx es /\
-  regions_consistent (FST H) /\
-  storage_locks_separated (FST H) (SND H) /\
+  horizon_ok H /\
   (lookup_account tx.target am.accounts).storage = empty_storage /\
   am.tStorage tx.target = empty_storage /\
   deploy_within H tops am tx es /\
@@ -572,7 +575,7 @@ Proof
   qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
   `!tx'. tx'.target = tx.target ==>
      storage_ok H (world_after_call am' r es') tx'` by
-    (match_mp_tac deploy_world_storage_ok >> fs[horizon_ok_def] >> metis_tac[]) >>
+    (match_mp_tac deploy_world_storage_ok >> metis_tac[]) >>
   fs[deployed_def] >> metis_tac[]
 QED
 
@@ -696,8 +699,8 @@ Proof
   strip_tac >> qx_gen_tac `tx'` >> strip_tac >>
   qpat_x_assum `txd = _` SUBST_ALL_TAC >>
   qpat_x_assum `storage_ok H am' _`
-    (strip_assume_tac o BETA_RULE o
-     REWRITE_RULE [storage_ok_def, horizon_ok_def, LET_THM]) >>
+    (strip_assume_tac o BETA_RULE o REWRITE_RULE [storage_ok_def, LET_THM]) >>
+  qpat_assum `horizon_ok H` (strip_assume_tac o REWRITE_RULE [horizon_ok_def]) >>
   qabbrev_tac `H0 = storage_trace_horizon
     (source_storage_trace am
       (tx with <| function_name := f; args := vals |>)
@@ -777,7 +780,7 @@ Proof
      impl_tac >- first_assum ACCEPT_TAC >>
      drule accountsRelPropsTheory.observed_storage_region_read_live >>
      simp[loweringStateRelDefsTheory.storage_read_live_def] >> metis_tac[]) >>
-  rw[storage_ok_def, horizon_ok_def] >> simp[] >>
+  rw[storage_ok_def] >> simp[] >>
   mp_tac (Q.INST
     [`cx` |-> `initial_evaluation_context am'.sources am'.layouts
        (tx with <| function_name := f; args := vals |>) NONE`,

@@ -2,6 +2,7 @@
    at successive cuts of one joint path. *)
 Theory bodyFullMakeArrayArray
 Ancestors
+  vyperTypeEvalCaseProofs[qualified]
   bodyFullShadowBodyInv
   bodyFullMakeArrayResultDefs bodyFullMakeArrayInit bodyFullMakeArrayHeader
   bodyFullMakeArrayElements exprOperandVar gasShadowState gasShadow
@@ -221,6 +222,13 @@ Resume make_array_vv_sim_full_conditional[elements]:
 QED
 
 Resume make_array_vv_sim_full_conditional[elements_pre]:
+  `assignable_type (get_tenv cx) et` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     `env.type_defs = get_tenv cx` by
+       (irule vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >>
+        qexists `es` >> fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     simp[Once vyperTypeSystemTheory.well_typed_expr_def,
+          vyperTypeSystemTheory.assignable_type_def]) >>
   fs[ci_mono_def] >> simp[arithmeticTheory.ADD_SYM] >> rpt conj_tac
   >~ [`!fn inst z. frag_reachable ctx func sj fn inst z ==> dalloca_fmp_headroom inst z`]
   >- first_assum ACCEPT_TAC

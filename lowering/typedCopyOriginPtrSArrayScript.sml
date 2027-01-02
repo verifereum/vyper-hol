@@ -1,6 +1,7 @@
 (* The joint typed memory copy of a static array. *)
 Theory typedCopyOriginPtrSArray
 Ancestors
+  exprSimBufferEmpty valueInfMemory
   vyperValue vyperTypeSystem vyperTyping arithmetic compileEnv
   typedCopyOriginPtrBase placeTypedCopyRecursivePath fragGasOriginPtr fragGasSeqPtr
   bodyPtrDefs ptrSafeRun ptrDiscipline typedMemoryCopy
@@ -357,21 +358,36 @@ Proof
      qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
   `default_value tv = default_value tv'` by
     metis_tac[typed_copy_default_widening] >>
-  `!i. i < cap ==> typed_copy_origin_ptr_entry retaint cenv ctx de se tv' tv
-      (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-    (rpt strip_tac >> first_x_assum irule >>
-     simp[Once typedCopyDomainTheory.type_rank_def] >>
-     `val_wf tv (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (irule typed_copy_sparse_lookup_wf >> qexists_tac `cap` >> fs[val_wf_def]) >>
-     `val_wf tv' (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
-       (asm_rewrite_tac[] >> irule typed_copy_sparse_lookup_wf >>
-        qexists_tac `cap` >> fs[val_wf_def]) >>
-     Cases_on `ALOOKUP l i` >> gvs[]
-     >- metis_tac[default_value_well_typed,
-                 cj 1 vyperTypingTheory.evaluate_type_well_formed] >>
-     metis_tac[valueEncodingProofsTheory.sparse_has_type_lookup]) >>
   pure_rewrite_tac[typed_copy_origin_ptr_entry_def] >> rpt gen_tac >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `val_in_memory (ArrayTV tv (Fixed cap)) (ArrayV (SArrayV l))
+      (w2n sw) s.vs_memory` by
+    (qpat_assum `!mem. mem_agree_outside _ _ mem ==> _`
+       (qspec_then `s.vs_memory` mp_tac) >> simp[mem_agree_outside_def]) >>
+  `evaluate_type tenv (ArrayT se (Fixed cap)) = SOME (ArrayTV tv (Fixed cap))` by
+    simp[evaluate_type_def] >>
+  `value_has_type (ArrayTV tv (Fixed cap)) (ArrayV (SArrayV l))` by
+    simp[value_has_type_def] >>
+  `default_inf_leaves_ok (K F) tv` by
+    (drule_all evaluated_typed_memory_no_inf >> simp[inf_leaves_ok_def]) >>
+  `default_inf_leaves_ok (K F) tv'` by
+    (mp_tac (Q.INST [`t` |-> `se`, `u` |-> `de`,
+         `tv` |-> `tv`, `uv` |-> `tv'`, `P` |-> `K F`]
+       type_widens_to_default_inf_leaves) >> simp[]) >>
+  `!i. i < cap ==> typed_copy_origin_ptr_entry retaint cenv ctx de se tv' tv
+      (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
+    (rpt strip_tac >> qpat_assum `!cd cs cdt cst cv. _` irule >>
+     simp[Once typedCopyDomainTheory.type_rank_def] >>
+     `val_wf tv (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
+       (irule sparse_lookup_wf_with_default >> simp[] >>
+        qexists_tac `cap` >> fs[val_wf_def]) >>
+     `val_wf tv' (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
+       (asm_rewrite_tac[] >> irule sparse_lookup_wf_with_default >> simp[] >>
+        qexists_tac `cap` >> fs[val_wf_def]) >>
+     Cases_on `ALOOKUP l i` >> gvs[] >>
+     metis_tac[default_value_well_typed,
+               cj 1 vyperTypingTheory.evaluate_type_well_formed,
+               valueEncodingProofsTheory.sparse_has_type_lookup]) >>
   `compile_copy_sarray_typed cenv (Var xd) de (Var xs) se cap sa = ((),sb)` by
     (qpat_x_assum `compile_store_memory_typed _ _ _ _ _ _ = _` mp_tac >>
      simp[Once contextTheory.compile_store_memory_typed_def, is_word_type_def,

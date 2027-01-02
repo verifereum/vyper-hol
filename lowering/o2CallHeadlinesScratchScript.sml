@@ -128,11 +128,20 @@ Proof
        (strip_assume_tac o PURE_REWRITE_RULE [evm_state_ok_def]) >>
      drule_all call_trace_outcomes_bounded >> simp[outcomes_accounts_typed_def]) >>
   drule_then strip_assume_tac lower_vyper_runtime_unit_raw_shape_mods >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `window` |->
-    `\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-       create_blueprint_dalloca_chunk chunk k`]
-    lower_vyper_runtime_unit_dalloca_windows_mods) >>
-  impl_tac >- simp[] >> strip_tac >>
+  `!fn. MEM fn unit.cu_context.ctx_functions ==>
+     function_dalloca_windows
+       (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+         create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn` by
+    (qpat_assum `source_typing_ok_mods mods exps am selected`
+       (qx_choose_then `checked` (map_every assume_tac o CONJUNCTS) o
+        REWRITE_RULE [source_typing_ok_mods_def]) >>
+     mp_tac (Q.INST [`unit` |-> `unit`, `rp` |-> `rpolicy`,
+        `layouts` |-> `am.layouts`, `addr` |-> `selected.target`, `art` |-> `checked`,
+        `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
+          create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+          inf_return_dalloca_chunk chunk k`]
+       (Q.INST_TYPE [`:'a` |-> `:160 word`]
+         lower_vyper_runtime_unit_dalloca_windows_mods)) >> simp[]) >>
   qabbrev_tac `ret = external_return_type_mods mods exps selected.function_name` >>
   `!vs. raw_variant fmp vs vs0 ==>
      calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata =

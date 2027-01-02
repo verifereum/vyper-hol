@@ -1,6 +1,7 @@
 (* Joint AnnAssign: physical layout of a widened aggregate RHS. *)
 Theory bodyFullAnnAssignWidened
 Ancestors
+  valueEncodingTyping[qualified] vyperTypeValues[qualified]
   bodyInvCodeProps bodyInvSplit bodyInvExecutionProps exprBodyPreProps
   assignRelayoutCaller annassignRelayoutSource annassignRelayoutFrag annassignRelayoutPost
   augAssignFullRhsSaved
@@ -24,6 +25,7 @@ Ancestors
    use the same type to describe each successful read. *)
 Theorem annassign_widened_full_layout:
   expr_body_pre_mods mods ce cx env e es /\
+  assignable_type (get_tenv cx) typ /\
   type_widens_to env.type_defs (expr_type e) typ /\ ~is_word_type typ /\
   ~(lowered_value_type ce e = expr_type e \/
     is_bytestring_type (expr_type e) /\
@@ -98,7 +100,13 @@ Proof
   `evaluate_type (get_tenv cx) (post_value_type ce e) = SOME stv` by simp[] >>
   `value_has_type stv v` by (drule_all annassign_rhs_read_type_mods >> simp[]) >>
   `value_has_type tyv v` by (drule_all type_widens_to_value_has_type >> simp[]) >>
-  simp[value_has_type_memory_wf] >> metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint]
+  `val_wf stv v` by
+    (irule assignable_arg_val_wf >> simp[] >> qexistsl_tac [`typ`,`lowered_value_type ce e`,`get_tenv cx`] >>
+     fs[vyperTypeSystemTheory.type_widens_to_def]) >>
+  `val_wf tyv v` by
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[] >>
+     drule_all vyperTypeValuesTheory.assignable_type_evaluate_no_inf >> simp[]) >>
+  simp[] >> metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint]
 QED
 
 (* The strict physical layout supplies a real pointer variable and robust
@@ -153,6 +161,7 @@ QED
 Theorem annassign_widened_full_execution:
   (contract_inv mods exps ctx old cx /\
      module_body_inv mods old.ce_module tops old cx) /\
+  assignable_type (get_tenv cx) typ /\
   type_widens_to env.type_defs (expr_type e) typ /\
   ~is_word_type typ /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
   type_memory_bytes old typ < 2 ** 64 /\
@@ -262,9 +271,13 @@ Resume annassign_widened_full_execution[source]:
       >- (qpat_assum `expr_exit (INR _) _` mp_tac >>
           simp[stmt_exit_ptr_def, GSYM (Q.INST_TYPE [`:'a` |-> `:value`]
             stmtSimPropsTheory.expr_exit_INR_type)]) >>
-      fs[exprSimDefsTheory.halt_exit_def] >> rpt strip_tac >> gvs[] >>
+      qpat_assum `ctx_has_dalloca _ ==> _` mp_tac >>
+      qpat_assum `halt_exit _ _ _ _ _` mp_tac >>
+      qpat_assum `expr_exit (INR _) _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+      simp[exprSimDefsTheory.halt_exit_def] >> rpt strip_tac >> gvs[] >>
       qpat_assum `expr_exit (INR exc) (IntRet _ _)` mp_tac >>
-      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `exc` >> simp[exprSimDefsTheory.expr_exit_def] >>
+      POP_ASSUM_LIST (K ALL_TAC) >>
+      Cases_on `exc` >> simp[exprSimDefsTheory.expr_exit_def] >>
       rename1 `expr_exit (INR (Error err)) (IntRet _ _)` >>
       Cases_on `err` >> simp[exprSimDefsTheory.expr_exit_def]) >>
   suspend "continuation"

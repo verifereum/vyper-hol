@@ -3,6 +3,7 @@
    Helper: typed values are preserved outside an arbitrary write footprint. *)
 Theory abiDecoderMemberFrames
 Ancestors
+  valueInfMemory
   abiDecoderEffect abiDecoderArrayScratch abiDecoderFrame abiDecoderTypedContract
   abiDecoderRecursiveArrayIteration abiDecoderReentry
   abiDecoderContract valueEncodingTyping valueEncodingProps valueEncoding
@@ -13,7 +14,7 @@ Theorem abi_decoder_value_frame:
   abi_decode_footprint_frame fp s t /\ abi_footprint_disjoint d (type_memory_size tv) fp ==>
   val_in_memory tv v d t.vs_memory
 Proof
-  strip_tac >> drule_all (cj 1 value_has_type_val_wf) >> strip_tac >>
+  strip_tac >> drule_all (cj 1 typed_value_in_memory_wf) >> strip_tac >>
   drule_all abi_decode_footprint_frame_slice >> strip_tac >>
   mp_tac (Q.SPECL [`tv`, `v`, `d`, `type_memory_size tv`, `s.vs_memory`, `t.vs_memory`]
     val_in_memory_mem_agree) >> asm_simp_tac bool_ss [LESS_EQ_REFL]

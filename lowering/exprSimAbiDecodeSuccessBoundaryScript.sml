@@ -1,5 +1,6 @@
 Theory exprSimAbiDecodeSuccessBoundary
 Ancestors
+  valueInfMemory[qualified]
   loweringStateRelDefs
   exprSimAbiDecodeValueFrame exprSimAbiDecodeResources exprSimAbiDecodeEntryTyping
   exprSimAbiDecodeImmutableOutcome exprSimAbiDecodeOblivious
@@ -43,7 +44,13 @@ Proof
   `stmt_state_rel H ctx func ce cx es1 t` by
     (drule_all abi_decode_success_stmt_state_rel >> simp[]) >>
   `vv_at ce cx ty sa final es1 (Value v) (LocatedValue ty (mk_ptr out LocMemory)) t` by
-    (drule_all abi_decode_success_vv_at >> simp[]) >>
+    (`value_no_inf tv v` by
+       (irule valueInfMemoryTheory.evaluated_typed_memory_no_inf >>
+        goal_assum (drule_at Any) >> simp[] >>
+        fs[loweringPostsTheory.vv_holds_def, contextTheory.mk_ptr_def,
+           vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
+        metis_tac[]) >>
+     drule_all abi_decode_success_vv_at >> simp[]) >>
   `locals_kept ce es1 es1 s t` by
     (drule_all abi_decode_success_locals_kept >> simp[]) >>
   simp[vv_post_def, expr_type_def] >> rpt conj_tac

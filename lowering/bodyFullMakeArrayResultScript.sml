@@ -1,6 +1,7 @@
 (* Package the recorded MakeArray endpoint, including its own buffer. *)
 Theory bodyFullMakeArrayResult
 Ancestors
+  valueInfMemory[qualified]
   bodyFullMakeArrayResultDefs exprSimAggregateChildren exprSimAggregateSource
   exprSimBuffer exprSimProps exprLoweringProps exprSimMemDefs
   exprSimHyps loweringPosts bodyPtrDefs compileEnv context valueEncoding
@@ -27,18 +28,18 @@ Proof
   `env.type_defs = get_tenv cx` by
     fs[expr_body_pre_mods_def, expr_sim_inv_mods_def, env_consistent_def,
        env_context_consistent_def] >>
+  `val_in_memory tv v base t.vs_memory` by
+    (qpat_x_assum `!m. mem_agree_outside _ _ _ ==> _` irule >>
+     simp[mem_agree_outside_def]) >>
   `val_wf tv v` by
     (gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
-     drule_then ACCEPT_TAC (cj 1 typed_value_wf)) >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   `val_footprint tv v <= cap /\ val_store_size tv v <= cap` by
     metis_tac[val_footprint_le,val_store_size_le] >>
   `~expr_has_effect e ==> pure_frame ce func es sa s0 t` by
     (strip_tac >> irule aggregate_pure_frame_buffer >> conj_tac
      >- (qexistsl [`cap`,`base`,`sm`,`si`] >> simp[] >> metis_tac[]) >>
      metis_tac[]) >>
-  `val_in_memory tv v base t.vs_memory` by
-    (qpat_x_assum `!m. mem_agree_outside _ _ _ ==> _` irule >>
-     simp[mem_agree_outside_def]) >>
   `vv_post H ctx func ce cx e es sa sb s0 ee (Value v)
      (LocatedValue (expr_type e) (mk_ptr (Var q) LocMemory)) t` by
     (irule buffer_memory_vv_post_general >>

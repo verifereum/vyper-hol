@@ -222,10 +222,20 @@ Proof
        (strip_assume_tac o REWRITE_RULE [sourceUnitExecutionModsTheory.initial_venom_state_rel_mods_def]) >>
      simp[loweringBudgetAccountCodesTheory.initial_account_codes_after_transfer]) >>
   `LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64` by metis_tac[] >>
-  mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`, `window` |->
-    `\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-       create_blueprint_dalloca_chunk chunk k`] linkedRuntimeDallocaWindowsTheory.lower_vyper_runtime_unit_dalloca_windows_mods) >>
-  impl_tac >- simp[] >> strip_tac >>
+  `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
+     function_dalloca_windows
+       (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+         create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k) fn` by
+    (qpat_assum `source_typing_ok_mods mods exps am tx`
+       (qx_choose_then `checked` (map_every assume_tac o CONJUNCTS) o
+        REWRITE_RULE [source_typing_ok_mods_def]) >>
+     mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+        `layouts` |-> `am.layouts`, `addr` |-> `tx.target`, `art` |-> `checked`,
+        `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
+          create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+          inf_return_dalloca_chunk chunk k`]
+       (Q.INST_TYPE [`:'a` |-> `:160 word`]
+         linkedRuntimeDallocaWindowsTheory.lower_vyper_runtime_unit_dalloca_windows_mods)) >> simp[]) >>
   `!fn inst s. raw_reachable (vi with vs_outcomes := []) runtime_unit.cu_context fn inst s ==>
      dalloca_fmp_headroom inst s` by
     (mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`, `vi` |-> `vi with vs_outcomes := []`]

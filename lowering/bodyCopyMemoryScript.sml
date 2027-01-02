@@ -164,6 +164,7 @@ Theorem store_bytestring_body_code[local]:
 Proof
   rpt strip_tac >>
   gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
       emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, fresh_id_def, fresh_var_def, emit_def,
       emitted_insts_def, DROP_APPEND1] >>

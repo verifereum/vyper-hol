@@ -54,6 +54,7 @@ Proof
           venomStateTheory.update_var_def] >>
      rpt strip_tac >> gvs[]) >>
   gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      compile_bytestring_rounded_len_def,
       emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
       fresh_id_def, fresh_var_def, emit_def, comp_return_def, LET_THM] >>
   simp[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1] >>
@@ -456,6 +457,7 @@ Proof
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+          compile_bytestring_rounded_len_def, LET_THM,
           emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
           fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
      strip_tac >> gvs[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1,

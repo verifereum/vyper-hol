@@ -2,7 +2,7 @@
    recursive child's typed copy contract, preserving full typed prefixes. *)
 Theory typedSArrayRun
 Ancestors
-  vyperEventArgCompat
+  vyperEventArgCompat typedArrayCopyMemory[qualified]
   typedSArrayElement typedDynLoopRun typedDynLoopValues typedDynLoopInvariant
   typedSArrayChildContract typedCopyContract typedSArrayLoop typedSArrayDynInvariant
   memoryValueDefs valueEncoding abiBytestringCode abiStaticLoopCode
@@ -38,6 +38,9 @@ Theorem checked_sarray_copy_loop_run:
         (compiler_var_names cs.cs_next_var (8 + child_names)) ftv atv at_index copy_count src_data dst_data initial copy_count out
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!j. j < copy_count ==> ?off mem. memory_value_rel atv (at_index j) off mem` by
+    (fs[array_copy_loop_inv_def, typedSArrayDynInvariantTheory.array_copy_memory_inv_def,
+        typedArrayCopyMemoryTheory.array_copy_prefix_def] >> metis_tac[]) >>
   drule_all array_copy_compatible_values_wf >> strip_tac >>
   mp_tac (Q.SPECL [`ctx`, `func`, `compiler_var_name cs.cs_next_var 0`,
     `fresh_label_output "typed_sa_cond" cs.cs_next_label`, `compiler_var_names cs.cs_next_var (8 + child_names)`,

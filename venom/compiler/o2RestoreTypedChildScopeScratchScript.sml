@@ -8,6 +8,9 @@ Ancestors
   loweringShapeRules emitHelper emitHelperProps exprLoweringProps
   pred_set list
 
+val flat_bytestring_copy_len = SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def,
+  comp_bind_assoc, fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def;
+
 val decode_copy_scope = ``
   \first last R A.
     cs_extends first last /\ first.cs_next_var <= last.cs_next_var /\ R SUBSET A /\
@@ -427,7 +430,7 @@ Triviality decode_copy_bytestring_arm:
   ^decode_store_action dst src (compile_store_bytestring src dst)
 Proof
   decode_store_unfold >>
-  PURE_REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def, decode_emit_void] >>
+  PURE_REWRITE_TAC [compile_store_bytestring_def, flat_bytestring_copy_len, decode_emit_void] >>
   CONV_TAC (RATOR_CONV (RAND_CONV (REDEPTH_CONV (BETA_CONV ORELSEC REWR_CONV comp_bind_assoc)))) >>
   decode_step (decode_emit `MLOAD` `[src]` true) >>
   qx_gen_tac `len` >> decode_keep `[dst]` `[src;len]` >>
@@ -966,7 +969,7 @@ Proof
   >- (ntac 3 gen_tac >> Cases_on `n` >> simp_tac bool_ss [compile_copy_memory_def] >> typed_assert_step)
   >- (ntac 3 gen_tac >> simp_tac bool_ss [compile_copy_memory_dynamic_def] >> typed_assert_step)
   >- (ntac 2 gen_tac >> simp_tac bool_ss [compile_with_byte_offset_def] >> IF_CASES_TAC >> typed_assert_step) >>
-  ntac 2 gen_tac >> REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  ntac 2 gen_tac >> REWRITE_TAC [compile_store_bytestring_def, flat_bytestring_copy_len] >>
   rpt (FIRST [typed_assert_step, conj_tac, gen_tac]) >> simp[]
 QED
 
@@ -1038,7 +1041,7 @@ Proof
   >- (REWRITE_TAC [compile_word_copy_loop_base_def, LET_THM] >>
       Cases_on `word_scale ll = 1` >> Cases_on `word_scale sl = 1` >>
       asm_simp_tac bool_ss [] >> assert_free_steps (CONJUNCTS assert_free_ptr_actions))
-  >- (REWRITE_TAC [compile_bytestring_word_count_def, compile_bytestring_copy_len_def] >>
+  >- (REWRITE_TAC [compile_bytestring_word_count_def, flat_bytestring_copy_len] >>
       assert_free_steps [])
   >- (Cases_on `off = 0` >> Cases_on `src` >> asm_simp_tac (srw_ss ()) [compile_lit_byte_offset_def] >>
       assert_free_steps []) >>
@@ -1466,7 +1469,7 @@ Proof
       PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
       IF_CASES_TAC >- (PURE_REWRITE_TAC [decode_emit_void] >> typed_writer_tac []) >>
       IF_CASES_TAC
-      >- (PURE_REWRITE_TAC [compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      >- (PURE_REWRITE_TAC [compile_store_bytestring_def, flat_bytestring_copy_len,
             decode_emit_void] >> typed_writer_tac []) >>
       Cases_on `dty` >> Cases_on `sty` >> simp_tac (srw_ss ()) [] >> fs[] >>
       FIRST [MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss ()) [] (CONJUNCT1 typed_writer_copy_memory)),

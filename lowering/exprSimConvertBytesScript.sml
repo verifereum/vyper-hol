@@ -370,8 +370,8 @@ Theorem convert_bytestring_wf:
     value_has_type tv1 v /\ convert_result cx src dst v = INL v' ==>
     val_wf tv2 v'
 Proof
-  rpt strip_tac >> irule valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
-  drule_all convert_bytestring_typed >> simp[]
+  rpt strip_tac >> drule_all convert_bytestring_typed >> strip_tac >>
+  drule_all_then ACCEPT_TAC valueCopyBytesTheory.bytestring_val_wf
 QED
 
 Theorem convert_bytestring_val_rel:

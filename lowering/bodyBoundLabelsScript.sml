@@ -2544,8 +2544,12 @@ Proof
   strip_tac >> simp[compile_stmt_def] >> irule bound_labels_bind >> conj_tac
   >- (rpt strip_tac >> simp[] >>
       Cases_on `ce.ce_return_pc` >> simp[] >>
-      TRY (rename1 `SOME vl` >> Cases_on `vl` >> simp[]) >>
-      rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op,
+      TRY (rename1 `ce.ce_return_pc = SOME vl` >> Cases_on `vl` >> simp[]) >>
+      simp[pairTheory.ELIM_UNCURRY, compile_external_inf_return_def,
+           compile_bytestring_rounded_len_def, comp_bind_assoc] >>
+      rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_emit_inst,
+        bound_labels_emit_void, bound_labels_safe_add, bound_labels_bind_return,
+        bound_labels_alloc_dynamic, cj 2 bound_labels_abi_encode,
         bound_labels_internal_return_from_env, bound_labels_external_return,
         bound_labels_alloc_buffer, bound_labels_memory_typed,
         bound_labels_return_unlock, bound_labels_nonreentrant_unlock,

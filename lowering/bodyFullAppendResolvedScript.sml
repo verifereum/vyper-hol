@@ -1,6 +1,8 @@
 (* Robust reconstruction of a memory array after appending one word. *)
 Theory bodyFullAppendResolved
 Ancestors
+  valueCopyBytes[qualified]
+  bodyCopyReadPhysicalTypeMods[qualified]
   stateRelProj stmtSimDefs vyperScopePreservation
   bodyFullPreds bodyFullSimProjection bodySimFull gasOutcomeFullCompose
   bodyFullShared bodyFullMemoryFrames bodyAppendResolvedPre appendMemoryRel appendMemoryPtr
@@ -959,7 +961,7 @@ Resume body_append_local_primitive_full[robust_array]:
   conj_tac >-
     (gen_tac >> strip_tac >> irule valueEncodingPropsTheory.val_in_memory_mem_agree >>
      conj_tac >-
-       (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
+       (drule_all_then ACCEPT_TAC (Q.INST [`ty` |-> `expr_type e`] valueCopyBytesTheory.word_type_value_wf)) >>
      qexistsl_tac [`32`,
        `(mstore (w2n bp+32*(LENGTH vs+1)) (typed_val_to_w256 tv v) t).vs_memory`] >>
      simp[abi_tuple_word_mstore] >>

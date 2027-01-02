@@ -288,6 +288,6 @@ Proof
     qpat_x_assum `hi = Lit 0w \/ _`
       (DISJ_CASES_THEN2 (fn th => assume_tac th >> fs[])
         (qx_choose_then `bound` strip_assume_tac)) >>
-    qexists_tac `bound` >> fs[LESS_MOD, Excl "enc_def"] >> decide_tac)) >>
+    qexists_tac `bound` >> gvs[LESS_MOD, Excl "enc_def"] >> decide_tac)) >>
   strip_tac >> qexists `t` >> gvs[abi_decoder_address_frame_def, Excl "enc_def"]
 QED

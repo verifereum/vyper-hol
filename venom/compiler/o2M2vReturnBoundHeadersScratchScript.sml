@@ -9,7 +9,7 @@ Ancestors
   defaultDispatchModsGetter vyperImportRefsProps vyperTypeContract alist
   runtimePeakScopedSuppliersScratch[qualified]
   o2LoweredReturnBoundDefsScratch linkedStructFields linkedStructMemorySize
-  placeRelayoutSemantic vyperTypeContractContext words finite_map
+  annassignRelayoutSource[qualified] placeRelayoutSemantic vyperTypeContractContext words finite_map
   runtimePeakMemoryStmt[qualified] runtimePeakMemoryPackage[qualified]
   entryStateRel[qualified] entryLocals[qualified] calldataRegistrationExec[qualified]
   loweringFunctionOpcodes[qualified] stmtLowering[qualified]
@@ -327,7 +327,7 @@ Proof
       match_mp_tac (Q.INST [`tenv` |-> `type_env_all_modules mods`] return_layout_copy_at_32) >>
       simp[]) >>
   `assignable_type (type_env_all_modules mods) src` by
-    metis_tac[cj 1 arg_type_fits_source_well_formed, cj 1 arg_type_fits_source_assignable,
+    metis_tac[cj 1 arg_type_fits_source_well_formed, cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable,
       assignable_type_well_formed] >>
   `(update_cenv_ret_abi ce src).ce_max_return_size <=
       (update_cenv_ret_abi ce ty).ce_max_return_size` by

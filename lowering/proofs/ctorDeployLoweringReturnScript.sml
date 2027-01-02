@@ -2,6 +2,7 @@
    ADMITTED until proved. *)
 Theory ctorDeployLoweringReturn
 Ancestors
+  loweringSlice[qualified]
   e2eDeployDefs e2eEntry
   spillWordBounds
   venomPipelineDriverProps
@@ -469,7 +470,7 @@ Theorem deploy_padded_immutable_section[local]:
       SOME (ImmutableLoc (compute_immutables_len
         (get_struct_fields (make_struct_fields_map tops)) pre)) /\
     ?tv v. FLOOKUP (get_source_immutables NONE imms) name = SOME (tv,v) /\
-      val_wf tv v /\ type_memory_size tv =
+      type_memory_size tv =
         type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ty) ==>
   immutables_section_rel tops imms
     (TAKE (imm_len tops) (before.vs_memory ++ REPLICATE (imm_len tops) 0w))
@@ -481,6 +482,7 @@ Proof
   (impl_tac >- asm_simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND]) >> strip_tac >>
   qpat_x_assum `immutables_rel _ _ _ _ _ _` mp_tac >>
   simp[immutables_rel_def] >> disch_then drule_all >> strip_tac >>
+  drule_then assume_tac (cj 1 loweringSliceTheory.immutable_admissible_val_wf) >>
   `compute_immutables_len (get_struct_fields (make_struct_fields_map tops)) pre +
      type_memory_size tv <=
    compute_immutables_len (get_struct_fields (make_struct_fields_map tops)) tops` by
@@ -488,23 +490,6 @@ Proof
   gvs[] >> conj_tac
   >- (irule deploy_padded_prefix_value >> simp[]) >>
   simp[deploy_padded_prefix_bytes]
-QED
-
-Theorem deploy_state_immutable_val_wf[local]:
-  state_well_typed st /\ ALOOKUP st.immutables addr = SOME imms /\
-  FLOOKUP (get_source_immutables NONE imms) name = SOME (tv,v) ==>
-  val_wf tv v
-Proof
-  strip_tac >>
-  `imms_well_typed imms` by
-    (gvs[vyperTypeInvariantsTheory.state_well_typed_def, EVERY_MEM] >>
-     drule alistTheory.ALOOKUP_MEM >> strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  gvs[vyperTypeInvariantsTheory.imms_well_typed_def,
-      vyperStateTheory.get_source_immutables_def] >>
-  Cases_on `ALOOKUP imms NONE` >> gvs[] >>
-  `value_has_type tv v` by metis_tac[] >>
-  metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf]
 QED
 
 Theorem deploy_source_type_names_distinct[local]:
@@ -549,8 +534,6 @@ Proof
   `MEM (VariableDecl vis Immutable name ty slot) tops` by
     (simp[MEM_APPEND] >> metis_tac[]) >>
   drule_all deploy_ctor_final_immutable_lookup >> strip_tac >> gvs[] >>
-  conj_tac
-  >- (irule deploy_state_immutable_val_wf >> metis_tac[]) >>
   drule_at (Pat `evaluate_type _ _ = _`) evaluated_type_mem_bytes >> simp[]
 QED
 

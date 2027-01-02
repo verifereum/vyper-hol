@@ -11,7 +11,7 @@ Theorem immutable_rhs_physical_typed:
   expr_body_pre ce cx env e es /\
   (do pv <- eval_expr cx e; read_result cx pv od) es = (INL v,ee) ==>
   ?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv /\
-    value_has_type stv v /\ val_wf stv v /\
+    value_has_type stv v /\
     type_memory_bytes ce (lowered_value_type ce e) = type_memory_size stv
 Proof
   strip_tac >>
@@ -19,13 +19,13 @@ Proof
   Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
   >- (qpat_x_assum `?ann abstract fid args drv. _` strip_assume_tac >> gvs[] >>
       drule_all ifexp_intcall_read_physical_typed >> strip_tac >>
-      qexists_tac `stv` >> simp[value_has_type_memory_wf] >>
+      qexists_tac `stv` >> simp[] >>
       metis_tac[expr_sim_inv_memory_size]) >>
   `value_runtime_typed env (lowered_value_type ce e) v` by
     (irule memory_rhs_read_lowered_typed_unwidened >>
      qexistsl_tac [`cx`,`es`,`ee`] >> simp[]) >>
   drule_all memory_rhs_runtime_layout >> strip_tac >>
-  goal_assum (drule_at Any) >> simp[value_has_type_memory_wf]
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem immutable_rhs_physical_widens:

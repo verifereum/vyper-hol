@@ -13,6 +13,7 @@ Theorem bytestring_store_code_shape[local]:
   FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []
 Proof
   simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+      contextTheory.compile_bytestring_rounded_len_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def,
        emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
   strip_tac >> gvs[] >> simp[emitted_insts_def] >>

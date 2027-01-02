@@ -15,7 +15,7 @@ Proof
   strip_tac >> conj_tac
   >- (drule_all calldata_coherent_word_rejects >> simp[]) >>
   drule_all calldata_coherent_word_value >>
-  metis_tac[value_has_type_val_wf]
+  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf]
 QED
 
 Theorem calldata_scalar_clamp_outcome:

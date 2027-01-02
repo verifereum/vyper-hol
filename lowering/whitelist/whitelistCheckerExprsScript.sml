@@ -58,7 +58,9 @@ Theorem checker_hashmap_key_supported:
 Proof
   Cases_on `ty` >> simp[hashmap_key_type_def, supported_hashmap_key_type_def]
   >- (rename1 `BaseT bt` >> strip_tac >>
-      drule well_formed_base_scalar >> strip_tac >>
+      `~is_inf_bytestring_type (BaseT bt)` by
+        (Cases_on `bt` >> fs[hashmap_key_type_def]) >>
+      drule_all well_formed_base_scalar >> strip_tac >>
       Cases_on `bt` >> gvs[hashmap_key_type_def, supported_scalar_type_def,
                              supported_word_type_def]) >>
   simp[supported_scalar_type_def]
@@ -476,7 +478,9 @@ Theorem checker_attribute_assignable[local]:
   checker_env_ok tops env /\ attribute_type (type_env tops) t fid = SOME ty ==>
   assignable_type (type_env tops) ty
 Proof
-  Cases_on `t` >> simp[attribute_type_def, AllCaseEqs()] >> rpt strip_tac >>
+  Cases_on `t` >> simp[attribute_type_def, AllCaseEqs()] >> rpt strip_tac
+  >~ [`attribute_type _ (BaseT bt) _`]
+  >- (Cases_on `bt` >> gvs[attribute_type_def]) >>
   gvs[] >> drule type_env_struct_MEM >> strip_tac >> gvs[checker_env_ok_def] >>
   first_x_assum drule >> rw[EVERY_MEM] >>
   imp_res_tac ALOOKUP_MEM >> res_tac >> fs[]

@@ -1319,7 +1319,7 @@ Resume subscript_live_immutable_select_full[bounds]:
      qpat_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==> _`
        (drule_then (ACCEPT_TAC o cj 2))) >>
   `val_wf (ArrayTV etv bd) (ArrayV av)` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+    drule_all_then ACCEPT_TAC exprSimCopyTheory.immutable_holds_read_wf >>
   qabbrev_tac `cnt = array_length (ArrayTV etv bd) av` >>
   `cnt < dimword (:256)` by
     (simp[Abbr `cnt`] >> drule_all target_memory_array_length_bound >> simp[]) >>

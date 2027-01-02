@@ -15,6 +15,7 @@
  *)
 Theory fragGasSeqPtr
 Ancestors
+  instMemFrontier
   fragGasPathPtr fragGasSeqAbort fragGasPath fragExec gasCount ptrSafeRun
   ptrDiscipline codegenRel contextCodegenRel venomExecProofs
   exprLoweringProps instIdxIndep venomExecSemantics venomInstProofs
@@ -558,6 +559,42 @@ Proof
       qpat_assum `!u. run_inst_seq (h::code) s = OK u ==> _` irule >>
       simp[run_inst_seq_def]) >>
   disch_then (qspecl_then [`t`, `i`, `post`, `u`] mp_tac) >> simp[]
+QED
+
+Theorem run_inst_seq_mem_safe_append:
+  (!pre i post u. xs = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+    mem_safe_step 0 ctx i u) /\
+  run_inst_seq xs s = OK t /\
+  (!pre i post u. ys = pre ++ i::post /\ run_inst_seq pre t = OK u ==>
+    mem_safe_step 0 ctx i u) ==>
+  !pre i post u. xs ++ ys = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+    mem_safe_step 0 ctx i u
+Proof
+  rpt strip_tac >>
+  `(?l. xs = pre ++ [i] ++ l /\ post = l ++ ys) \/
+   (?l. pre = xs ++ l /\ ys = l ++ [i] ++ post)` by
+    metis_tac[APPEND_EQ_APPEND_MID, APPEND, APPEND_ASSOC] >>
+  gvs[] >>
+  metis_tac[run_inst_seq_append, APPEND, APPEND_ASSOC]
+QED
+
+Theorem run_inst_seq_mem_ok_mem_safe:
+  EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) code /\
+  run_inst_seq_mem_ok code s ==>
+  !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+    mem_safe_step 0 ctx i u
+Proof
+  rpt strip_tac >>
+  qspecl_then [`code`, `s`] mp_tac
+    (Q.INST [`final_inst` |-> `mk_inst 0 ASSIGN [Lit 0w] []`]
+       run_inst_seq_mem_safe_append_last) >>
+  impl_tac
+  >- simp[mem_safe_step_non_invoke, below_frontier_no_ranges,
+          inst_dload_in_section_def, mk_inst_def] >>
+  disch_then (qspecl_then [`pre`, `i`, `post ++ [mk_inst 0 ASSIGN [Lit 0w] []]`,
+                          `u`] mp_tac) >>
+  qpat_assum `code = pre ++ i::post` SUBST1_TAC >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]
 QED
 
 Theorem run_inst_seq_gas_origin_ptr_path_mem_safe:

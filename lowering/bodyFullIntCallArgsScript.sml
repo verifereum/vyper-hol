@@ -6,7 +6,9 @@
  *   intcall_args_full
  *)
 Theory bodyFullIntCallArgs
-Ancestors venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[qualified,ignore_grammar] fragGasPath compileVyper[qualified,ignore_grammar] pair[qualified,ignore_grammar] vyperStorageBackend[qualified,ignore_grammar] vyperStorageFootprint[qualified,ignore_grammar] freshWrites[qualified,ignore_grammar] bodyFullAllocaFresh[qualified,ignore_grammar] bodyIntCallSource[qualified,ignore_grammar] bodySim[qualified,ignore_grammar] supportedProgram[qualified,ignore_grammar] supportedNames[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar]
+Ancestors
+  valueCopyBytes[qualified]
+  loweringSlice[qualified] valueInfMemory[qualified] venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[qualified,ignore_grammar] fragGasPath compileVyper[qualified,ignore_grammar] pair[qualified,ignore_grammar] vyperStorageBackend[qualified,ignore_grammar] vyperStorageFootprint[qualified,ignore_grammar] freshWrites[qualified,ignore_grammar] bodyFullAllocaFresh[qualified,ignore_grammar] bodyIntCallSource[qualified,ignore_grammar] bodySim[qualified,ignore_grammar] supportedProgram[qualified,ignore_grammar] supportedNames[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar]
   compileExprAllocaFresh[qualified,ignore_grammar]
   compilerInstructionSuffix[qualified,ignore_grammar]
   bodyGhostSiteFragment ctorCallFreeValues[qualified] ctorCallFreeRules[qualified] loweringShapeDefs[qualified]
@@ -1933,7 +1935,7 @@ Proof
     (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >>
      strip_tac >> gvs[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  conj_tac >- (drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
   reverse conj_tac
   >- (irule valueCopyBytesTheory.bytestring_val_in_memory_transfer >>
       goal_assum (drule_at Any) >> metis_tac[]) >>
@@ -2736,8 +2738,9 @@ Proof
              val_footprint rt v <= type_memory_size rt` by
         (qpat_assum `!rt. evaluate_type (get_tenv cx) dty = SOME rt ==>
                         value_has_type rt v` mp_tac >>
+         qpat_assum `is_word_type dty` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
-         metis_tac[valueEncodingTypingTheory.value_has_type_val_wf,
+         metis_tac[valueCopyBytesTheory.word_type_value_wf,
                    exprSimPropsTheory.val_footprint_le]) >>
       `(ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
        (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u)` by
@@ -3527,12 +3530,16 @@ Proof
        val_wf rt v /\ val_footprint rt v <= type_memory_size rt` by
     (qpat_assum `vv_post _ ctx func cenv cx e esi si ci s mid tv vv t` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
-     Cases_on `vv` >>
-     simp[contextTheory.vv_location_def, loweringPostsTheory.vv_post_def] >>
-     rpt strip_tac >>
-     fs[loweringPostsTheory.vv_holds_def, loweringPostsTheory.immutable_holds_def] >>
-     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf,
-               exprSimPropsTheory.val_footprint_le]) >>
+     strip_tac >> rpt strip_tac >>
+     `value_has_type rt v` by
+       (Cases_on `vv` >> gvs[contextTheory.vv_location_def, loweringPostsTheory.vv_post_def,
+         loweringPostsTheory.vv_holds_def, loweringPostsTheory.immutable_holds_def]) >>
+     `val_wf rt v` by
+       (Cases_on `is_word_type (post_value_type cenv e)`
+        >- drule_all_then ACCEPT_TAC valueCopyBytesTheory.word_type_value_wf >>
+        drule_all exprSimCopyTheory.vv_post_nonword_memory >> strip_tac >>
+        drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
+     simp[exprSimPropsTheory.val_footprint_le]) >>
   `(cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
      ?v. read_result cx tv mid = (INL v,mid) /\
        !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
@@ -4329,10 +4336,8 @@ Proof
             val_in_memory rt v (w2n aw) mem)` by
            (qpat_assum `!rt. evaluate_type (get_tenv cx) dty = SOME rt ==> _` drule >> simp[]) >>
          conj_tac >- first_assum ACCEPT_TAC >>
-         conj_tac >- metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
-         conj_tac >-
-           (irule exprSimPropsTheory.val_footprint_le >>
-            metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf]) >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC) >>
          `lo <= w2n aw` by
            (qpat_assum `allocas_from lo at` mp_tac >>
             qpat_assum `FLOOKUP at.vs_allocas ci.cs_next_id = _` mp_tac >>
@@ -4802,8 +4807,10 @@ Proof
       qexistsl_tac [`wt`,`wG`,`wtn`,`32`] >>
       simp[] >>
       conj_tac
-      >- (irule valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
-          first_assum ACCEPT_TAC) >>
+      >- (qpat_assum `is_word_type dty` mp_tac >>
+          qpat_assum `evaluate_type (get_tenv cx) dty = SOME rty` mp_tac >>
+          qpat_assum `value_has_type rty v` mp_tac >>
+          POP_ASSUM_LIST (K all_tac) >> metis_tac[valueCopyBytesTheory.word_type_value_wf]) >>
       disj1_tac >>
       `type_memory_size rty = 32` by
         (irule exprSimPropsTheory.word_tv_memory_size >>
@@ -4868,7 +4875,10 @@ Proof
          qpat_assum `value_has_type rty v` mp_tac >>
          qpat_assum `!mem. mem_agree_outside tn'.t_mem z.vs_memory mem ==> _` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-         `val_wf rty v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+         `val_in_memory rty v (w2n sw) z.vs_memory` by
+           (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+         `val_wf rty v` by drule_all_then ACCEPT_TAC
+           (CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
          gvs[] >> drule_all valueCopyBytesTheory.bytestring_type_value >> strip_tac >> gvs[] >>
          Cases_on `v` >>
          gvs[vyperTypingTheory.value_has_type_def, exprSimPropsTheory.val_store_size_def,
@@ -5049,7 +5059,7 @@ Proof
          qpat_assum `value_has_type rty v` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
          simp[bodyPtrDefsTheory.mem_agree_outside_def] >>
-         metis_tac[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+         metis_tac[CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf]) >>
       `val_in_memory rty v (w2n aw) bt.vs_memory /\
        typed_copy_state_frame cu (w2n aw) (type_memory_size rty) z bt` by
         (map_every (fn q => qpat_assum q mp_tac)
@@ -5242,12 +5252,20 @@ Proof
         metis_tac[valueCopyBytesTheory.arg_type_fits_bytestring_target]) >>
      drule_all_then strip_assume_tac bodyCopyReadPhysicalTypeModsTheory.copy_read_physical_type_gas_obs_mods >>
      simp[]) >>
-  `value_has_type rty v /\ val_wf rty v` by
-    (`value_has_type rty v` by
-       (qpat_assum `!v. read_result cx tv mid = _ ==> value_has_type rty v` irule >>
-        first_assum ACCEPT_TAC) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     irule memoryValueTypingTheory.value_has_type_val_wf >> first_assum ACCEPT_TAC) >>
+  `(!mem. mem_agree_outside tn'.t_mem z.vs_memory mem ==>
+       val_in_memory rty v (w2n sw) mem) /\ op_taint tn' op = {}` by
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`ptr_val_ok cx (post_value_type cenv e) v op G' tn' z`,
+        `~is_word_type (post_value_type cenv e)`,
+        `evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty`,
+        `eval_operand op z = SOME sw`] >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[bodyPtrDefsTheory.ptr_val_ok_def, bodyPtrDefsTheory.ptr_mem_ok_def] >>
+     metis_tac[]) >>
+  `value_has_type rty v` by
+    (qpat_assum `!v. read_result cx tv mid = _ ==> value_has_type rty v` (drule_then ACCEPT_TAC)) >>
+  `val_in_memory rty v (w2n sw) z.vs_memory` by
+    (first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
   `type_widens_to (get_tenv cx) (lowered_value_type cenv e) dty` by
     (qpat_assum `arg_type_fits (lowered_value_type cenv e) (expr_type e)` mp_tac >>
      qpat_assum `type_widens_to (get_tenv cx) (expr_type e) dty` mp_tac >>
@@ -5279,18 +5297,9 @@ Proof
      gvs[vyperTypeSystemTheory.type_widens_to_def] >>
      irule (CONJUNCT1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type) >>
      goal_assum drule >> goal_assum drule >> goal_assum drule >> simp[]) >>
-  `val_wf dtv v` by
-    (irule memoryValueTypingTheory.value_has_type_val_wf >> first_assum ACCEPT_TAC) >>
-  `(!mem. mem_agree_outside tn'.t_mem z.vs_memory mem ==>
-       val_in_memory rty v (w2n sw) mem) /\ op_taint tn' op = {}` by
-    (map_every (fn q => qpat_assum q mp_tac)
-       [`ptr_val_ok cx (post_value_type cenv e) v op G' tn' z`,
-        `~is_word_type (post_value_type cenv e)`,
-        `evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty`,
-        `eval_operand op z = SOME sw`] >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[bodyPtrDefsTheory.ptr_val_ok_def, bodyPtrDefsTheory.ptr_mem_ok_def] >>
-     metis_tac[]) >>
+  `val_wf rty v /\ val_wf dtv v` by
+    (qpat_assum `post_value_type cenv e = lowered_value_type cenv e` SUBST_ALL_TAC >>
+     drule_all_then ACCEPT_TAC memoryValueTypingTheory.widened_memory_value_wf) >>
   `compile_store_memory cenv op (Var aq) dty (lowered_value_type cenv e) cu = ((),cs)` by
     (map_every (fn q => qpat_assum q mp_tac)
        [`store_step cu = (u,cs)`, `Abbrev (store_step = _)`,
@@ -9076,15 +9085,12 @@ Proof
              >- (qpat_assum `immutable_alloca_sep func (cenv with ce_module := src) cx ed u` mp_tac >>
                  simp[NoAsms,exprLoweringPropsTheory.immutable_alloca_sep_def] >>
                  strip_tac >> first_x_assum drule_all >> simp[NoAsms]) >>
-             `state_well_typed ed` by
-               (qpat_assum `expr_sim_inv_mods mods cenv cx tenv ed`
-                  (ACCEPT_TAC o cj 2 o MATCH_MP args_stage_source_typing)) >>
-             irule valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
-             qpat_x_assum `FLOOKUP (case ALOOKUP ed.immutables _ of _ => _ | _ => _) _ = SOME _`
-               mp_tac >>
-             Cases_on `ALOOKUP ed.immutables cx.txn.target` >> simp[NoAsms] >> strip_tac >>
-             drule_all vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >> strip_tac >>
-             drule_all vyperTypeEnvTheory.imms_well_typed_get_source_immutables >> simp[NoAsms]) >>
+             qpat_assum `stmt_state_rel H ctx func (cenv with ce_module := src) cx ed u`
+               (mp_tac o MATCH_MP stateRelProjTheory.state_rel_immutables_rel o
+                MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
+             simp[NoAsms,loweringStateRelDefsTheory.immutables_rel_def] >> strip_tac >>
+             irule (cj 1 loweringSliceTheory.immutable_admissible_val_wf) >>
+             first_x_assum drule_all >> simp[]) >>
          `params = ZIP (MAP FST args,pvs)` by
            (qpat_assum `params = ZIP _` SUBST1_TAC >>
             qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` mp_tac >>

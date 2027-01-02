@@ -1,6 +1,7 @@
 (* Restrict the memory representation of the reached tuple to one selected cell. *)
 Theory bodySubscriptTupleMemoryPostMods
 Ancestors
+  typedCopyOriginPtrFields[qualified]
   bodyFullPostsMods bodyPtrAttributeFields exprSimAttributeProps exprSimVVFrame
   exprSimMemDefs exprSimProps exprLoweringProps stateRelProj tupleMemoryLayout
   valueEncodingTyping valueEncodingProofs vyperTypeDefaults vyperPlaceResultTyping
@@ -32,7 +33,7 @@ Theorem tuple_memory_selected_own[local]:
   read_result cx raw ee = (INL (ArrayV (TupleV vs)),ee) /\
   read_result cx raw' ee = (INL fv,ee) /\
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-  evaluate_type (get_tenv cx) ann = SOME ftv /\ val_wf ftv fv /\
+  evaluate_type (get_tenv cx) ann = SOME ftv /\ value_has_type ftv fv /\ val_wf ftv fv /\
   eval_operand (vv_operand bvv) t = SOME w /\ eval_operand dst t = SOME dw /\
   w2n dw = w2n w + off /\ off + type_memory_size ftv <= type_memory_size (TupleTV tvs) /\
   raw' = Value v ==>
@@ -42,7 +43,8 @@ Proof
   first_x_assum (drule_then assume_tac) >>
   drule_all_then assume_tac tuple_memory_base_own >>
   `off + val_footprint ftv fv <= val_footprint (TupleTV tvs) (ArrayV (TupleV vs))` by
-    (`val_footprint ftv fv <= type_memory_size ftv` by simp[val_footprint_le] >>
+    (`val_footprint ftv fv <= type_memory_size ftv` by
+         drule_then (ACCEPT_TAC o cj 1) typed_value_layout_bounds >>
      `val_footprint (TupleTV tvs) (ArrayV (TupleV vs)) = type_memory_size (TupleTV tvs)` by
        simp[val_footprint_def] >>
      decide_tac) >>
@@ -82,12 +84,12 @@ QED
 
 Theorem tuple_memory_selected_bound[local]:
   read_result cx raw' ee = (INL fv,ee) /\ eval_operand dst t = SOME dw /\
-  evaluate_type (get_tenv cx) ann = SOME ftv /\ val_wf ftv fv /\
+  evaluate_type (get_tenv cx) ann = SOME ftv /\ value_has_type ftv fv /\ val_wf ftv fv /\
   off + type_memory_size ftv <= sz /\ w2n dw = w2n (w:bytes32) + off /\
   (sz <> 0 ==> w2n w + sz <= t.vs_alloca_next) ==>
   vv_store_bound cx ann ann ee raw' (LocatedValue ann (mk_ptr dst LocMemory)) t
 Proof
-  strip_tac >> drule_then assume_tac val_store_size_le >>
+  strip_tac >> drule_then strip_assume_tac typed_value_layout_bounds >>
   simp[vv_store_bound_def, mk_ptr_def] >> decide_tac
 QED
 
@@ -134,7 +136,7 @@ Theorem tuple_memory_selected_at[local]:
   eval_operand (vv_operand bvv) t = SOME w /\ eval_operand dst t = SOME dw /\
   w2n dw = w2n w + off /\
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-  evaluate_type (get_tenv cx) ann = SOME ftv /\ val_wf ftv fv /\
+  evaluate_type (get_tenv cx) ann = SOME ftv /\ value_has_type ftv fv /\ val_wf ftv fv /\
   off + type_memory_size ftv <= type_memory_size (TupleTV tvs) /\
   mem_step_offset (TupleTV tvs) (ValueSubscript (IntV (&k))) = SOME (off,ftv) /\
   select_result cx (TupleT tys) raw (ValueSubscript (IntV (&k))) ee = (INL raw',ee) ==>
@@ -143,7 +145,8 @@ Proof
   strip_tac >> drule_all_then strip_assume_tac tuple_memory_placement >>
   drule_then assume_tac select_result_memory_place >>
   simp[vv_at_def, mk_ptr_def] >>
-  `val_footprint ftv fv <= type_memory_size ftv` by simp[val_footprint_le] >>
+  `val_footprint ftv fv <= type_memory_size ftv` by
+         drule_then (ACCEPT_TAC o cj 1) typed_value_layout_bounds >>
   gvs[]
   >~ [`FLOOKUP t.vs_allocas aid = SOME (b,sz)`]
   >- (disj1_tac >> qexistsl_tac [`aid`,`b`,`sz`] >> simp[] >>
@@ -204,8 +207,6 @@ Proof
   strip_tac >> simp[LET_THM] >>
   `LENGTH vs = LENGTH tvs /\ value_has_type (EL k tvs) (EL k vs)` by
     fs[values_have_types_LIST_REL, LIST_REL_EL_EQN] >>
-  `val_wf (EL k tvs) (EL k vs)` by
-    drule_then ACCEPT_TAC (cj 1 value_has_type_val_wf) >>
   `type_memory_size (TupleTV tvs) <> 0 ==>
    w2n w + type_memory_size (TupleTV tvs) <= t.vs_alloca_next` by
     (drule_all tuple_memory_base_frontier >> simp[] >> decide_tac) >>
@@ -220,6 +221,15 @@ Proof
      goal_assum (drule_at (Pat `ptr_mem_ok _ _ _ _ _ _ _`)) >>
      qexistsl_tac [`w + n2w off`,`off`,`tvs`,`w`] >> simp[]) >>
   (conj_tac >- suspend "holds") >>
+  `val_wf (TupleTV tvs) (ArrayV (TupleV vs))` by
+    (Cases_on `bvv` >>
+     fs[vv_loc_def, vv_location_def, vv_at_def, expr_val_at_def, is_word_type_def] >>
+     first_x_assum (qspec_then `ArrayV (TupleV vs)` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  `val_wf (EL k tvs) (EL k vs)` by
+    (`tuple_val_wf vs tvs` by fs[valueEncodingDefsTheory.val_wf_def] >>
+     drule_then (fn th => fs[th,LIST_REL_EL_EQN])
+       typedCopyOriginPtrFieldsTheory.tuple_val_wf_LIST_REL) >>
   (conj_tac >- (drule_all tuple_memory_selected_at >> simp[])) >>
   (conj_tac >- (irule tuple_memory_selected_bound >>
     goal_assum (drule_at (Pat `read_result _ _ _ = _`)) >>

@@ -59,7 +59,7 @@ Theorem array_copy_dynamic_source_prefix:
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `val_wf (ArrayTV tv (Dynamic capacity)) (ArrayV (DynArrayV vs))` by
-    (irule value_has_type_val_wf >> first_assum MATCH_ACCEPT_TAC) >>
+    (drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> simp[]) >>
   mp_tac (Q.SPECL [`ArrayTV tv (Dynamic capacity)`, `ArrayV (DynArrayV vs)`, `src_off`,
     `dst_off`, `(n2w (LENGTH (vs:value list)):bytes32)`, `ss`] mstore_preserves_memory_value_rel) >>
   impl_tac >- (rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>

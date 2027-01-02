@@ -46,7 +46,9 @@ Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `value_has_type (TupleTV atvs) (ArrayV (TupleV vs))` by
     fs[value_has_type_def] >>
-  drule value_has_type_val_wf >> DISCH_TAC >>
+  `val_wf (TupleTV atvs) (ArrayV (TupleV vs))` by
+    (irule (CONJUNCT1 typed_memory_value_rel_wf) >>
+     gvs[memory_value_rel_def] >> metis_tac[]) >>
   qpat_x_assum `array_copy_frame _ _ _ _ _` (mp_tac o REWRITE_RULE [array_copy_frame_def]) >>
   disch_then (qspecl_then [`TupleTV atvs`, `ArrayV (TupleV vs)`, `src_off + type_memory_size atv`] mp_tac) >>
   impl_tac
@@ -63,7 +65,7 @@ Theorem tuple_copy_target_cons:
     memory_tuple_rel (ftv::ftvs) (v::vs) dst_off after_mem
 Proof
   rpt gen_tac >> strip_tac >> simp_tac bool_ss [memory_value_rel_def] >>
-  asm_rewrite_tac [] >> drule value_has_type_val_wf >> DISCH_TAC >>
+  asm_rewrite_tac [] >> drule_all (CONJUNCT1 typed_memory_value_rel_wf) >> DISCH_TAC >>
   qpat_x_assum `array_copy_frame _ _ _ _ _` (mp_tac o REWRITE_RULE [array_copy_frame_def]) >>
   disch_then (qspecl_then [`ftv`, `v`, `dst_off`] mp_tac) >> simp[]
 QED

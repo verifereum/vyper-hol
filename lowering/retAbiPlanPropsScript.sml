@@ -481,7 +481,7 @@ Proof
   >~ [`BaseT bt`]
   >- (rpt strip_tac >>
       gvs[assignable_type_def, well_formed_type_def, IS_SOME_EXISTS] >>
-      Cases_on `bt` >> TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
+      Cases_on `bt` >> gvs[] >> TRY (rename1 `BytesT bd` >> Cases_on `bd`) >>
       simp[type_to_abi_enc_info_def, abi_enc_plan_bytes,
            abi_enc_plan_string] >>
       irule abi_enc_plan_static_copy >> simp[is_abi_dynamic_def] >>
@@ -552,6 +552,9 @@ Proof
   `type_env tops SUBMAP type_env tops` by simp[] >>
   drule_all abi_elem_props >> strip_tac >>
   drule (cj 1 vyper_to_abi_type_dynamic) >> strip_tac >>
+  `~is_inf_bytestring_type ret` by
+    (CCONTR_TAC >> fs[] >> Cases_on `ret` >> gvs[] >>
+     rename1 `BaseT bt` >> Cases_on `bt` >> gvs[assignable_type_def]) >>
   simp[update_cenv_ret_abi_def, external_return_needs_wrap_eq] >>
   IF_CASES_TAC >> gvs[] >>
   conj_tac >- (irule abi_enc_plan_tuple >> gvs[] >>

@@ -121,8 +121,7 @@ Proof
   strip_tac >> fs[MEM] >>
   qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
   simp[step_inst_non_invoke] >>
-  PURE_REWRITE_TAC[step_inst_base_def] >> ASM_REWRITE_TAC[] >>
-  simp[Once opcode_case_def] >>
+  asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
   simp[exec_pure1_def, exec_pure2_def, exec_pure3_def, AllCaseEqs()] >>
   strip_tac >> gvs[eval_operands_def, AllCaseEqs()] >> metis_tac[]
 QED

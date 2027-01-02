@@ -1,5 +1,6 @@
 Theory assignEffectfulIndexPhysical
 Ancestors
+  valueInfMemory[qualified]
   immutableDeployPhysicalSource exprSimIfExpWidenedCounted
   aggregateEvaluatedLayout exprSimUnwrapProps context exprLowering
   loweringPosts valueCopyBytes vyperAST compileEnv exprSimConcatResult
@@ -75,6 +76,11 @@ Proof
   `unwrap_value ce vv sm = (op,sb)` by metis_tac[] >>
   drule_all immutable_rhs_physical_typed >> strip_tac >>
   drule_all unwrap_value_physical_path >> strip_tac >>
+  `val_wf stv v` by
+    (Cases_on `is_word_type (lowered_value_type ce e)`
+     >- drule_all_then ACCEPT_TAC word_type_value_wf >>
+     drule_all immutable_rhs_physical_memory >> strip_tac >>
+     drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf)) >>
   qexistsl_tac [`stv`,`u`] >> simp[] >> conj_tac
   >- (strip_tac >>
       `post_value_type ce e = lowered_value_type ce e` by

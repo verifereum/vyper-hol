@@ -6,6 +6,9 @@
    The old pointer judgment alone does not imply this joint result. *)
 Theory bodyFullStructLit
 Ancestors
+  valueInfMemory[qualified]
+  valueCopyBytes[qualified]
+  memoryValueTyping[qualified]
   bodyGhostSiteFragment[qualified] bodyFullMakeArrayStore[qualified]
   exprOperandRefs[qualified]
   bodyFullShadowBodyInv
@@ -1072,7 +1075,7 @@ Proof
       `post_value_type ce e = fty` by simp[] >>
       `value_has_type ftv v` by
         metis_tac[optionTheory.SOME_11] >>
-      `val_wf ftv v` by metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
+      `val_wf ftv v` by drule_all_then ACCEPT_TAC valueCopyBytesTheory.word_type_value_wf >>
       `eval_operand op z = SOME (typed_val_to_w256 ftv v)` by
         metis_tac[expr_post_def, expr_val_at_def, expr_val_rel_def] >>
       `type_memory_size ftv = 32` by metis_tac[exprSimPropsTheory.word_tv_memory_size] >>
@@ -1126,7 +1129,9 @@ Proof
        `t` |-> `lowered_value_type ce e`, `u` |-> `fty`, `tv` |-> `stv`, `v` |-> `v`]
        vyperTypeArgFitsTheory.type_widens_to_value_has_type) >>
      simp[] >> strip_tac >>
-     simp[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]) >>
+     `val_in_memory stv v (w2n sw) z.vs_memory` by
+       (first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+     drule_all memoryValueTypingTheory.widened_memory_value_wf >> simp[]) >>
   `type_memory_bytes ce fty = type_memory_size ftv` by
     (irule bodyFullIntCallReturnLayoutTheory.expr_body_pre_mods_memory_bytes >>
      goal_assum (drule_at Any) >> simp[]) >>
@@ -1663,8 +1668,6 @@ Proof
     (StructV(ZIP(MAP FST kes,vs)))` by
     (simp[value_has_type_def] >>
      irule vyperTypeEvalCaseProofsTheory.struct_has_type_zip_same_names_stmt >> simp[]) >>
-  `val_wf (StructTV (ZIP(MAP FST kes,tvs))) (StructV(ZIP(MAP FST kes,vs)))` by
-    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
   `!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
     val_in_memory (StructTV (ZIP(MAP FST kes,tvs)))
       (StructV(ZIP(MAP FST kes,vs))) (w2n w) m` by
@@ -1672,6 +1675,8 @@ Proof
   `val_in_memory (StructTV (ZIP(MAP FST kes,tvs)))
       (StructV(ZIP(MAP FST kes,vs))) (w2n w) s.vs_memory` by
     (first_x_assum irule >> simp[mem_agree_outside_def]) >>
+  `val_wf (StructTV (ZIP(MAP FST kes,tvs))) (StructV(ZIP(MAP FST kes,vs)))` by
+    drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `val_footprint (StructTV (ZIP(MAP FST kes,tvs)))
       (StructV(ZIP(MAP FST kes,vs))) <= type_memory_size_list tvs` by
     metis_tac[exprSimPropsTheory.val_footprint_le] >>

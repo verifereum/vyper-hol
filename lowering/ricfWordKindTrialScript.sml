@@ -5,6 +5,9 @@ Ancestors
   compileEnv emitHelper loweringStateRelDefs venomInst context exprCallBounds vyperAST
   list pred_set words finite_map string exprSimLayoutTransport exprSafeOperand exprWordOperand valueCopyBytes builtinMisc builtinSimple stmtLowering
 
+val flat_bytestring_copy_len = SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def,
+  comp_bind_assoc, fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def;
+
 Definition word_kind_closed_def:
   word_kind_closed (Q:num set) (insts:instruction list) (WK:string set) <=>
     !inst v. MEM inst insts /\ MEM v inst.inst_outputs /\ v IN WK ==>
@@ -557,7 +560,7 @@ QED
 Theorem word_kind_keep_bytestring_copy_len:
   word_kind_keep Q WK (K T) (compile_bytestring_copy_len op) (K (K T))
 Proof
-  simp[compile_bytestring_copy_len_def] >> keep_plain_tac
+  simp[flat_bytestring_copy_len] >> keep_plain_tac
 QED
 
 Theorem word_kind_keep_store_bytestring:

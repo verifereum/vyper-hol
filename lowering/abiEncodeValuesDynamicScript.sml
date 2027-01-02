@@ -53,6 +53,10 @@ Theorem abi_encode_values_dynamic_suffix:
     !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
+  qpat_assum `head_addr + 32 <= s.vs_alloca_next`
+    (fn th => assume_tac (DISJ1 th
+       ``ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= head_addr /\
+         head_addr + 32 <= w2n s.vs_fmp``)) >>
   drule_all window_child_suffix_joint >>
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choosel_then [`t`,`G'`,`tn'`] strip_assume_tac)) >>

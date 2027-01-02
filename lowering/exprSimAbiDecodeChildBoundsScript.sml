@@ -17,7 +17,8 @@ Proof
   gvs[type_to_abi_dec_info_def, abi_member_head_size_def,
       contractABITheory.is_dynamic_def, contractABITheory.static_length_def]
   >- (Cases_on `bt` >>
-      gvs[type_to_abi_dec_info_def, vyper_base_to_abi_type_def,
+      gvs[type_to_abi_dec_info_def, abi_decoder_scalar_valid_def,
+          vyper_base_to_abi_type_def,
           abi_member_head_size_def, contractABITheory.is_dynamic_def,
           contractABITheory.static_length_def] >>
       Cases_on `b` >>

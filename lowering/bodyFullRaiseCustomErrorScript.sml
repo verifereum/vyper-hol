@@ -1,6 +1,7 @@
 (* Join the saved argument values and the custom-error exit at one horizon. *)
 Theory bodyFullRaiseCustomError
 Ancestors
+  annassignRelayoutSource[qualified]
   bodyActiveStmtCallsMods[qualified]
   bodyFullCustomErrorSource bodyFullCustomErrorRaiseSupport
   bodyCustomErrorLookup vyperTypeContractStaticMaps vyperTypeContract[qualified]
@@ -133,7 +134,7 @@ Proof
       qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
       rpt gen_tac >> strip_tac >> Cases_on `res`
-      >- fs[expr_exit_def] >>
+      >- (pop_assum mp_tac >> simp[NoAsms,expr_exit_def]) >>
       pop_assum (strip_assume_tac o BETA_RULE) >>
       simp[] >> drule_all augassign_expr_exit_to_stmt_exit >>
       disch_then (qspecl_then [`gt`,`RetQ`] strip_assume_tac) >>
@@ -402,7 +403,7 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
        (qpat_assum `EVERY _ (MAP SND params)` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
         disch_then (qspec_then `i` (drule_then ACCEPT_TAC))) >>
      `assignable_type (get_tenv cx) ty` by
-       (irule (cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable) >>
+       (irule (cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable) >>
         qpat_assum `ty = lowered_value_type cenv e`
           (fn th => PURE_REWRITE_TAC [th]) >>
         conj_tac

@@ -398,7 +398,9 @@ Theorem compile_bytestring_copy_len_normalized_ptr:
 Proof
   strip_tac >>
   qpat_x_assum `compile_bytestring_copy_len _ _ = _` mp_tac >>
-  simp[compile_bytestring_copy_len_def, comp_bind_def] >>
+  simp[compile_bytestring_copy_len_def,
+       compile_bytestring_rounded_len_def, comp_bind_assoc] >>
+  simp[comp_bind_def, comp_return_def] >>
   ntac 4 (pairarg_tac >> simp[LET_THM, pairTheory.pair_case_def]) >>
   strip_tac >>
   imp_res_tac (cj 2 emitted_insts_emit_op) >>

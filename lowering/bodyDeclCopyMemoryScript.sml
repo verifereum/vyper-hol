@@ -5,6 +5,7 @@
    twin of stmtSimDeclMem's compile_annassign_memory_stmt_frag. *)
 Theory bodyDeclCopyMemory
 Ancestors
+  valueInfMemory[qualified]
   bodyDeclMemoryCompose bodyDeclMemoryCounted bodyDeclMemoryCore
   stmtSimDeclCompose stmtSimDeclSource stmtSimDeclStore stmtSimDeclMem
   stmtSimDecl exprSimMemDefs exprSimProps bodyMemoryDefs fragGasMode
@@ -154,10 +155,10 @@ Proof
                     expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[expr_post_def] >> strip_tac >>
-  `val_wf tyv v` by simp[value_has_type_memory_wf] >>
   `?sw. eval_operand op s = SOME sw /\
         val_in_memory tyv v (w2n sw) s.vs_memory` by
     (gvs[expr_val_rel_def] >> metis_tac[]) >>
+  `val_wf tyv v` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `w2n sw + val_store_size tyv v <= s.vs_alloca_next` by
     (`0 < val_store_size tyv v` by simp[val_store_size_pos] >>
      qpat_x_assum `expr_store_bound _ _ _ _ _`

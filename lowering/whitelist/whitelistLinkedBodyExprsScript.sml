@@ -77,8 +77,10 @@ Proof
   Cases_on `be` >>
   simp[attribute_type_ok_def, attribute_type_def, supported_field_place_def,
        imported_type_refs_ok_def, linked_body_type_facts_def, AllCaseEqs()] >>
-  rpt strip_tac >> imp_res_tac ALOOKUP_MEM >>
-  gvs[EVERY_MEM, MEM_MAP, EXISTS_PROD] >>
+  rpt strip_tac
+  >~ [`attribute_type _ (BaseT bt) _`]
+  >- (Cases_on `bt` >> gvs[attribute_type_def]) >>
+  imp_res_tac ALOOKUP_MEM >> gvs[EVERY_MEM, MEM_MAP, EXISTS_PROD] >>
   rename1 `FLOOKUP tenv k = SOME (StructArgs fields)` >>
   Cases_on `FST k = NONE`
   >- (gvs[] >>

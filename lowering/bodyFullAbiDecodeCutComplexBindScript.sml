@@ -207,7 +207,10 @@ Resume complex_marked_bind_on_slices[aggregate_robust]:
   (impl_tac >- (
     qx_gen_tac `k` >> qx_gen_tac `child` >> strip_tac >>
     `val_wf (EL k tvs1) child` by
-      (irule (cj 1 value_has_type_val_wf) >> simp[]) >>
+      (`abi_decoder_coherent ce env1 sf1 (EL k tys1) (EL k tvs1)` by
+         (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+       drule coherent_decoder_value_no_inf >> simp[] >>
+       metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]) >>
     qpat_assum `!k. k < LENGTH tvs1 ==> _`
       (qspec_then `k` (irule o REWRITE_RULE [arithmeticTheory.ADD_CLAUSES])) >> simp[])) >>
   disch_then irule >> simp[]

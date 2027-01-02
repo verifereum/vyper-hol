@@ -113,7 +113,8 @@ Resume reason_literal_encoder_origin_ptr[resources]:
      simp[Once well_typed_expr_def, well_typed_literal_def,
           well_formed_type_def, evaluate_type_def, value_has_type_def]) >>
   `val_wf (BaseTV (StringT ml)) (StringV str)` by
-    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+     simp[vyperTypingTheory.inf_leaves_ok_def, value_has_type_def]) >>
   `alloca_inv th` by metis_tac[run_inst_seq_alloca_inv] >>
   `!k. k < 3 ==> not_local_ptr cenv es.scopes
     (STRING #"%" (toString (sm.cs_next_var+k)))` by

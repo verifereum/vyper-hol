@@ -1,5 +1,6 @@
 Theory bodyPtrAttributeSource
 Ancestors
+  bodyFieldMemoryProps[qualified] exprSimAttributeProps valueEncodingDefs
   exprSimAttribute exprSimAttributeProps exprSimAttributeFields exprSimSource
   exprSimFieldLayout exprSimDefs exprSimHyps exprSimHypsDefs loweringPosts context
   exprLowering compileEnv vyperTypeExprSoundness vyperPlaceResultTyping
@@ -28,7 +29,7 @@ Theorem attribute_typed_selection:
     evaluate_type (get_tenv cx) ann = SOME ftv /\
     fields_layout (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fs /\
     struct_has_type fs vals /\ ALOOKUP fs fld = SOME ftv /\
-    ALOOKUP vals fld = SOME fv /\ val_wf ftv fv /\
+    ALOOKUP vals fld = SOME fv /\ (vv_loc bvv = LocMemory ==> val_wf ftv fv) /\
     read_result cx btv ee = (INL (StructV vals),ee) /\
     read_result cx tv' ee = (INL fv,ee) /\
     select_result cx (StructT sid) btv (AttrSubscript fld) ee = (INL tv',ee) /\
@@ -54,9 +55,12 @@ Proof
        Q.INST [`e` |-> `Attribute ann obj fld`]) >>
      simp[expr_vv_res_ok_def] >> rpt strip_tac >> gvs[]) >>
   drule_all select_attr_read >> strip_tac >> gvs[] >>
-  `val_wf tv fv` by
-    (irule fields_val_wf_field >> goal_assum (drule_at Any) >> simp[] >>
-     metis_tac[cj 5 value_has_type_val_wf]) >>
+  `vv_loc bvv = LocMemory ==> val_wf tv fv` by
+    (strip_tac >>
+     `vv_at cenv cx (StructT sid) sa sm ee btv bvv t` by fs[vv_post_def] >>
+     drule_all_then assume_tac (cj 1 bodyFieldMemoryPropsTheory.body_base_memory_at_struct) >>
+     irule fields_val_wf_field >> goal_assum (drule_at Any) >> simp[] >>
+     fs[valueEncodingDefsTheory.val_wf_def] >> qexists_tac `fs` >> simp[]) >>
   goal_assum (drule_at Any) >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
   goal_assum (drule_at Any) >> simp[]

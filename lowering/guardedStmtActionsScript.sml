@@ -122,7 +122,8 @@ Proof
     (Induct >> simp[clear_slot_words_def, comp_return_labels] >> action_extends []) >>
   ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >>
   rpt gen_tac >> rpt (disch_then strip_assume_tac >> rpt gen_tac) >>
-  once_rewrite_tac[compile_store_empty_slots_def] >> action_extends [] >> gvs[]
+  once_rewrite_tac[compile_store_empty_slots_def] >> simp[comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+  action_extends [] >> gvs[]
 QED
 
 Triviality guarded_clear_slots:
@@ -277,6 +278,10 @@ Proof
   >- stmt_regions [Once compile_stmt_def, guarded_recheck_target, guarded_extend_array]
   >- stmt_regions [Once compile_stmt_def, guarded_log_topics, guarded_create_copy_actions]
   >- (Cases_on `reason` >> simp[compile_stmt_def, guarded_revert_forms, LET_THM])
-  >> stmt_regions [Once compile_stmt_def, guarded_internal_return_env, guarded_external_return,
-                   guarded_return_unlock, guarded_typed_store]
+  >> stmt_regions
+       [Once compile_stmt_def, guarded_internal_return_env, guarded_external_return,
+        guarded_return_unlock, guarded_typed_store, guarded_encode_return,
+        SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def, comp_bind_assoc,
+          fragFuelTheory.comp_bind_return] compile_external_inf_return_def,
+        compile_safe_add_def, type_bits_def, is_signed_type_def, compile_alloc_dynamic_def]
 QED

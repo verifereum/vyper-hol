@@ -671,7 +671,7 @@ QED
    The free variable s is scaffolding: mstore only reads s.vs_memory
    (overridden to mem), so the result is independent of other fields. *)
 (* Helper: kvs_val_wf implies val_wf for each MEM element *)
-Theorem kvs_val_wf_mem[local]:
+Theorem kvs_val_wf_mem:
   ∀ kvs tv bound k v.
     kvs_val_wf kvs tv bound ∧ MEM (k,v) kvs ⇒ val_wf tv v
 Proof
@@ -692,18 +692,51 @@ QED
 
 (* The default value of a type fits the type's memory footprint. *)
 Theorem val_wf_default_value_proof:
-  (∀tv. val_wf tv (default_value tv)) ∧
-  (∀tvs. tuple_val_wf (MAP default_value tvs) tvs) ∧
-  (∀fields.
-     fields_val_wf (MAP (λ(id,t). (id, default_value t)) fields) fields)
+  (∀tv. default_inf_leaves_ok (K F) tv ⇒ val_wf tv (default_value tv)) ∧
+  (∀tvs. defaults_inf_leaves_ok (K F) tvs ⇒
+    tuple_val_wf (MAP default_value tvs) tvs) ∧
+  (∀fields. default_fields_inf_leaves_ok (K F) fields ⇒
+    fields_val_wf (MAP (λ(id,t). (id, default_value t)) fields) fields)
 Proof
   ho_match_mp_tac type_memory_size_ind >>
-  rw[default_value_def, val_wf_def, type_memory_size_def,
+  rw[default_inf_leaves_ok_def, default_value_def, val_wf_def, type_memory_size_def,
      default_value_tuple_MAP,
      default_value_struct_MAP]
 QED
 
+Theorem val_in_memory_default_val_wf_mutual[local]:
+  (!tv off mem.
+    val_in_memory tv (default_value tv) off mem ==> val_wf tv (default_value tv)) /\
+  (!tvs off mem.
+    tuple_in_memory (MAP default_value tvs) tvs off mem ==>
+    tuple_val_wf (MAP default_value tvs) tvs) /\
+  (!fields off mem.
+    fields_in_memory (MAP (\(id,t). (id, default_value t)) fields) fields off mem ==>
+    fields_val_wf (MAP (\(id,t). (id, default_value t)) fields) fields)
+Proof
+  ho_match_mp_tac type_memory_size_ind >>
+  rw[default_value_def, val_wf_def, type_memory_size_def, val_in_memory_def,
+     default_value_tuple_MAP, default_value_struct_MAP] >>
+  metis_tac[]
+QED
+
+Theorem val_in_memory_default_val_wf:
+  val_in_memory tv (default_value tv) off mem ==> val_wf tv (default_value tv)
+Proof
+  metis_tac[val_in_memory_default_val_wf_mutual]
+QED
+
 (* Slot i of an n-slot array of t-sized elements ends inside the array. *)
+Theorem represented_sparse_lookup_val_wf:
+  kvs_val_wf kvs tv n /\
+  val_in_memory tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
+    off mem ==>
+  val_wf tv (case ALOOKUP kvs i of NONE => default_value tv | SOME v => v)
+Proof
+  strip_tac >> Cases_on `ALOOKUP kvs i` >> fs[] >>
+  metis_tac[val_in_memory_default_val_wf, kvs_val_wf_mem, alistTheory.ALOOKUP_MEM]
+QED
+
 Theorem slot_end_le[local]:
   ∀(k:num) n t. k < n ⇒ k * t + t ≤ n * t
 Proof
@@ -766,7 +799,9 @@ Proof
       fs[mstore_mem_word_at_disjoint_proof, mstore_mem_bytes_at_disjoint_proof])
   (* 6: StringV *)
   >- (rpt gen_tac >> rpt strip_tac >>
-      gvs[val_in_memory_def, val_wf_def] >>
+      Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      TRY (rename1 `BaseTV bt` >> Cases_on `bt` >>
+           gvs[val_in_memory_def, val_wf_def]) >>
       `off + 32 ≤ off2 ∨ off2 + 32 ≤ off` by DECIDE_TAC >>
       simp[mstore_mem_word_at_disjoint_proof, mstore_mem_bytes_at_disjoint_proof] >>
       gvs[])
@@ -804,7 +839,9 @@ Proof
       rpt strip_tac >>
       qpat_x_assum `∀i. _ ⇒ ∀x y. _` (qspec_then `i` mp_tac) >>
       simp[] >> disch_then irule >>
-      simp[val_wf_default_value_proof] >>
+      `val_wf t (default_value t)` by
+        (irule val_in_memory_default_val_wf >> metis_tac[]) >>
+      simp[] >>
       drule slot_end_le >>
       disch_then (qspec_then `type_memory_size t` mp_tac) >>
       DECIDE_TAC))
@@ -1198,8 +1235,12 @@ Proof
   rpt gen_tac >> rpt strip_tac >>
   TRY (fs[val_in_memory_def] >> NO_TAC) >>
   TRY (first_assum (strip_assume_tac o MATCH_MP mem_bytes_at_agree_window))
-  (* primitives and strings *)
+  (* Word-sized primitives *)
   >> TRY (gvs[val_in_memory_def, val_wf_def] >> NO_TAC)
+  >~ [`StringV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >>
+      gvs[val_in_memory_def, val_wf_def])
   >~ [`BytesV`]
   >- (Cases_on `ty` >>
       gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
@@ -1229,7 +1270,9 @@ Proof
       rpt strip_tac >>
       qpat_x_assum `∀i. _ ⇒ ∀x. _` (qspec_then `i` mp_tac) >>
       simp[] >> disch_then irule >>
-      simp[val_wf_default_value_proof] >>
+      `val_wf t (default_value t)` by
+        (irule val_in_memory_default_val_wf >> metis_tac[]) >>
+      simp[] >>
       qspecl_then [`off`, `n`, `type_memory_size t`, `i`, `mem`, `mem'`]
         mp_tac mem_bytes_at_agree_slot >>
       impl_tac >- fs[] >> simp[])
@@ -1454,6 +1497,14 @@ Proof
        qpat_x_assum `!i. _ ==> mem_word_at _ _ = _`
          (qspec_then `0` mp_tac) >> simp[] >>
        disch_then (assume_tac o SYM) >> simp[] >> NO_TAC)
+  >~ [`StringV`]
+  >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>
+      TRY (rename1 `BaseTV bt` >> Cases_on `bt` >>
+           gvs[val_in_memory_def, val_wf_def]) >>
+      qpat_x_assum `!i. _ ==> mem_word_at _ _ = _`
+        (qspec_then `0` mp_tac) >>
+      qpat_x_assum `!i k. _ ==> mem_bytes_at _ _ _ = _`
+        (qspecl_then [`32`, `LENGTH s`] mp_tac) >> simp[] >> metis_tac[])
   >~ [`BytesV`]
   >- (Cases_on `ty` >>
       gvs[val_in_memory_def, val_wf_def, type_memory_size_def] >>
@@ -1488,7 +1539,9 @@ Proof
       rpt strip_tac >>
       qpat_x_assum `!i. _ ==> !x y. _` (qspec_then `i` mp_tac) >>
       simp[] >> disch_then irule >>
-      simp[val_wf_default_value_proof] >>
+      `val_wf elem_tv (default_value elem_tv)` by
+        (irule val_in_memory_default_val_wf >> metis_tac[]) >>
+      simp[] >>
       irule mem_bytes_at_translate_slot >> qexists_tac `bound` >> simp[])
   >~ [`TupleV`]
   >- (Cases_on `ty` >> gvs[val_in_memory_def, val_wf_def] >>

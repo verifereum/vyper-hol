@@ -6,6 +6,9 @@ Ancestors
   vyperTypeSystem vyperAST vyperValue exprWordOperand exprSafeOperand
   finite_map list pred_set pair
 
+val flat_bytestring_copy_len = SIMP_RULE (srw_ss()) [compile_bytestring_rounded_len_def,
+  comp_bind_assoc, fragFuelTheory.comp_bind_return] compile_bytestring_copy_len_def;
+
 Triviality membership_eqs_keep_needle:
   !elems st.
     EVERY (\i. i.inst_opcode = EQ /\ ~P i ==> ?elem. i.inst_operands = [needle;elem])
@@ -1851,7 +1854,7 @@ Triviality eq_step_store_same:
 Proof
   eq_keep_plain ``:unit`` >> simp[word_kind_keep_store_same] >>
   simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
-       compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+       compile_store_bytestring_def, flat_bytestring_copy_len] >>
   Cases_on `type_memory_bytes ce ty` >> simp[compile_copy_memory_def] >>
   gen_tac >> no_variable_eq_tac >> simp[EVERY_MEM, mk_inst_def, comp_return_def]
 QED
@@ -2734,7 +2737,7 @@ Proof
       qpat_assum `!rest_flags rest_tys cs. _` MATCH_ACCEPT_TAC,
       (qmatch_goalsub_abbrev_tac `compile_store_bytestring _ _` >>
        eq_keep_plain ``:unit`` >> simp[word_kind_keep_store_bytestring] >>
-       gen_tac >> simp[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+       gen_tac >> simp[compile_store_bytestring_def, flat_bytestring_copy_len] >>
        no_variable_eq_tac)]) >>
   rpt strip_tac >> gvs[comp_return_def] >>
   TRY (qexists_tac `WK` >> simp[] >> rpt strip_tac >> fs[]) >>

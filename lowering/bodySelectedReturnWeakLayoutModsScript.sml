@@ -22,6 +22,7 @@ Theorem selected_return_weak_layout_mods:
   stmt_exprs_ok cenv (Return (SOME e)) /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
+  ~is_inf_bytestring_type ret /\
   ~is_word_type ret /\ evaluate_type (get_tenv cx) ret = SOME tv /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := prefix) =
     (INL v,ee) ==>
@@ -38,7 +39,7 @@ Theorem selected_return_weak_layout_mods:
 Proof
   strip_tac >>
   `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ret` by
-    fs[type_stmt_def, AllCaseEqs()] >>
+    fs[type_stmt_def, AllCaseEqs(), typedCopyPtrTheory.bounded_return_type_widens_to] >>
   `alloc_limits_expr cenv e` by
     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, alloc_limits_expr_def] >>
   `call_evaluation_safe cx (int_calls_expr e)` by

@@ -1,6 +1,7 @@
 (* Complete heterogeneous member execution: observations share the run witness. *)
 Theory ctorDeployLoweringEntryCompleteMember
 Ancestors
+  valueEncodingTyping[qualified]
   loweringStateRelDefs valueEncodingDefs
   ctorDeployLoweringEntryCompleteMemberBoundary ctorDeployLoweringEntryMember
   ctorAbiActualChildFrame ctorAbiActualMemberInputs abiDecoderMemberBody abiDecoderMemberInfos
@@ -607,7 +608,7 @@ Proof
        (mp_tac o PURE_REWRITE_RULE [abi_decoder_members_def]) >> strip_tac >>
      qpat_x_assum `abi_decoder_metadata _ _ ty tv _ av v`
        (mp_tac o PURE_REWRITE_RULE [abiDecoderTypedContractTheory.abi_decoder_metadata_def]) >> strip_tac >>
-     metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf]) >>
+     metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf, abiDecoderCoherenceTheory.coherent_decoder_value_no_inf]) >>
   conj_tac
   >- (drule_at (Pat `val_in_memory _ _ _ _`) deploy_ctor_member_tuple_join >>
       disch_then (drule_at (Pat `type_memory_size tv = _`)) >>

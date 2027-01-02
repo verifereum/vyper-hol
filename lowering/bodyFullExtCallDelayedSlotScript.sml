@@ -87,7 +87,7 @@ Theorem extcall_slot_identity_unwrap[local]:
   vv_holds ce cx ty raw saved ee s /\
   ptr_vv_ok cx ty raw saved ee G tn s /\
   vv_store_bound cx ty ty ee raw saved s /\
-  evaluate_type (get_tenv cx) ty = SOME rt /\ val_wf rt v ==>
+  evaluate_type (get_tenv cx) ty = SOME rt /\ value_has_type rt v ==>
   src = vv_operand saved /\ sb = sa /\
   expr_val_rel cx ty v src s /\ ptr_val_ok cx ty v src G tn s /\
   expr_store_bound cx ty v src s /\
@@ -96,7 +96,8 @@ Theorem extcall_slot_identity_unwrap[local]:
        type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= s.vs_alloca_next)
 Proof
   strip_tac >>
-  `val_store_size rt v <= type_memory_size rt` by simp[exprSimPropsTheory.val_store_size_le] >>
+  `val_store_size rt v <= type_memory_size rt` by
+    metis_tac[exprSimPropsTheory.typed_value_layout_bounds] >>
   gvs[vv_holds_def, unwrap_value_def, comp_return_def, contextTheory.vv_operand_def,
       expr_val_rel_def, ptr_vv_ok_def, ptr_val_ok_def,
       vv_store_bound_def, expr_store_bound_def] >>
@@ -370,7 +371,6 @@ Theorem extcall_slot_unwrap_pure_lo_frame:
       z = t)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `val_wf rt v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   Cases_on `(?tag op0. saved = StackValue tag op0) \/
     (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory)`
   >- (drule_all extcall_slot_identity_unwrap >> strip_tac >>

@@ -5,6 +5,7 @@ Ancestors
   vyperABI contractABI list rich_list arithmetic vyperTyping vyperValue valueEncoding supportedTypes
   ctorDeployMemoryRunMemEntrySupported ctorDeployMemoryRunMemEntryDefaults
   ctorDeployMemoryRunMemEntrySparse ctorDeployMemoryRunMemEntryAggregateProbe
+  exprSimBufferEmpty valueEncodingProofs
 Libs
   wordsLib
 
@@ -274,14 +275,19 @@ QED
 Theorem ctor_fixed_decode_list[local]:
   (!v av. value_has_type tv v /\ val_wf tv v /\
     vyper_to_abi env ty v = SOME av ==> abi_to_vyper env ty av = SOME v) /\
-  evaluate_type env ty = SOME tv /\
+  evaluate_type env ty = SOME tv /\ default_inf_leaves_ok (K F) tv /\
   SORTED $< (MAP FST sparse) /\ sparse_has_type tv n sparse /\
   kvs_val_wf sparse tv n /\ vyper_to_abi_sparse env ty tv n sparse = SOME avs ==>
   ?dense. LENGTH avs = n /\
     abi_to_vyper_list env (REPLICATE n ty) avs = SOME dense /\
     enumerate_static_array (default_value tv) 0 dense = sparse
 Proof
-  strip_tac >> drule abiStaticSparsePropsTheory.canonical_sparse_length >>
+  strip_tac >>
+  `val_wf tv (default_value tv)` by
+    (irule val_in_memory_default_val_wf >>
+     qexistsl_tac [`[]`, `0`] >>
+     irule default_memory_zero_bytes >> simp[mem_bytes_at_def]) >>
+  drule abiStaticSparsePropsTheory.canonical_sparse_length >>
   strip_tac >>
   drule_all ctor_sparse_scalar_alignment >> simp[EVERY_MEM, FORALL_PROD] >>
   strip_tac >>
@@ -295,8 +301,7 @@ Proof
       >- (drule_all ctor_canonical_sparse_absent >> disch_then SUBST1_TAC >>
           first_x_assum irule >>
           simp[CONJUNCT1 vyperABIRoundtripTheory.vyper_to_abi_default_value,
-               default_value_well_typed,
-               CONJUNCT1 memoryValueFrameTheory.default_value_val_wf]) >>
+               default_value_well_typed]) >>
       drule_all abiStaticSparsePropsTheory.canonical_sparse_lookup >>
       drule alistTheory.ALOOKUP_MEM >> rpt strip_tac >>
       first_x_assum irule >> simp[] >> metis_tac[]) >>
@@ -335,6 +340,7 @@ Proof
       simp[Once vyper_to_abi_def] >> rename1 `ArrayV a` >> Cases_on `a` >>
       simp[Once vyper_to_abi_def] >> rpt strip_tac >>
       gvs[assignable_type_def, evaluate_type_def, value_has_type_def, val_wf_def, AllCaseEqs()] >>
+      drule_all_then strip_assume_tac vyperTypeValuesTheory.assignable_type_evaluate_no_inf >>
       drule_all ctor_fixed_decode_list >> strip_tac >>
       simp[compatible_bound_def, make_array_value_def])
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `v` >>
@@ -540,13 +546,18 @@ QED
 Theorem ctor_fixed_abi_types[local]:
   (!v av. value_has_type tv v /\ val_wf tv v /\
     vyper_to_abi env ty v = SOME av ==> has_type (vyper_to_abi_type env ty) av) /\
-  evaluate_type env ty = SOME tv /\
+  evaluate_type env ty = SOME tv /\ default_inf_leaves_ok (K F) tv /\
   sparse_has_type tv n sparse /\ kvs_val_wf sparse tv n /\
   vyper_to_abi_sparse env ty tv n sparse = SOME avs ==>
   LENGTH avs = n /\
   LIST_REL has_type (REPLICATE n (vyper_to_abi_type env ty)) avs
 Proof
-  strip_tac >> drule abiStaticSparsePropsTheory.canonical_sparse_length >>
+  strip_tac >>
+  `val_wf tv (default_value tv)` by
+    (irule val_in_memory_default_val_wf >>
+     qexistsl_tac [`[]`, `0`] >>
+     irule default_memory_zero_bytes >> simp[mem_bytes_at_def]) >>
+  drule abiStaticSparsePropsTheory.canonical_sparse_length >>
   strip_tac >> simp[LIST_REL_EL_EQN, EL_REPLICATE] >> rpt strip_tac >>
   rename1 `k < n` >>
   drule_all ctor_sparse_scalar_alignment >> simp[EVERY_MEM, FORALL_PROD] >>
@@ -554,8 +565,7 @@ Proof
   >- (drule_all ctor_canonical_sparse_absent >> disch_then SUBST1_TAC >>
       first_x_assum irule >> qexists `default_value tv` >>
       simp[CONJUNCT1 vyperABIRoundtripTheory.vyper_to_abi_default_value,
-           default_value_well_typed,
-           CONJUNCT1 memoryValueFrameTheory.default_value_val_wf]) >>
+           default_value_well_typed]) >>
   drule_all abiStaticSparsePropsTheory.canonical_sparse_lookup >>
   drule alistTheory.ALOOKUP_MEM >> rpt strip_tac >>
   rename1 `ALOOKUP sparse k = SOME v` >>
@@ -623,6 +633,7 @@ Proof
               ctor_positive_product_lower >> simp[MULT_COMM]) >>
          simp[] >> decide_tac) >>
       fs[] >>
+      drule_all_then strip_assume_tac vyperTypeValuesTheory.assignable_type_evaluate_no_inf >>
       drule_all ctor_fixed_abi_types >> strip_tac >>
       imp_res_tac ctor_bounded_product >>
       simp[has_type_def, has_types_LIST_REL])

@@ -1,6 +1,8 @@
 (* Counted return handling after the successful external call. *)
 Theory bodyFullExtCallReturn
 Ancestors
+  exprBodyPreProps[qualified]
+  vyperTypeInvariants[qualified]
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyExtReturnLayoutMods
   bodyFullExtCallReturnSizedDecode bodyFullExtCallReturnSizeRoute
@@ -207,6 +209,12 @@ Proof
      disch_then (qx_choosel_then [`v`,`b`,`sz`,`ro`]
        (map_every assume_tac o CONJUNCTS)) >>
      qexistsl_tac [`v`,`b`,`sz`,`ro`] >> asm_rewrite_tac[]) >>
+  `ret_type <> NoneT ==> assignable_type (get_tenv cx) ret_type` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     `env.type_defs = get_tenv cx` by
+       fs[exprSimHypsDefsTheory.expr_body_pre_mods_def,exprSimHypsDefsTheory.expr_sim_inv_mods_def,
+          vyperTypeInvariantsTheory.env_consistent_def,vyperTypeInvariantsTheory.env_context_consistent_def] >>
+     simp[Once vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >> fs[]) >>
   Cases_on `ret_type = NoneT`
   >- (drule extcall_linked_return_annotation >> strip_tac >>
       `result_op = Lit 0w` by gvs[comp_return_def] >>
@@ -467,7 +475,8 @@ Resume extcall_return_full_lo_frame_mode[has_horizon]:
           disch_then (qx_choose_then `az` (qx_choose_then `aG` (qx_choose_then `atn` assume_tac))) >>
           Cases_on `evaluate_abi_decode_return (get_tenv cx) ret_type returnData`
           >- (`abi_static_size cenv.ce_struct_fields rt <= LENGTH returnData` by
-                (drule_all extcallReturnDefaultTypesTheory.return_default_source_success >>
+                (`assignable_type (get_tenv cx) ret_type` by simp[] >>
+                 drule_all extcallReturnDefaultTypesTheory.return_default_source_success >>
                  qpat_assum `rt = (if needs_external_call_wrap ret_type then _ else _)`
                    (fn th => pure_rewrite_tac [GSYM th]) >>
                  qpat_assum `abi_static_size _ rt = abi_static_length _`

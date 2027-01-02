@@ -1,5 +1,7 @@
 Theory bodyFullExtendRhs
 Ancestors
+  annassignRelayoutSource[qualified]
+  placeRelayoutSemantic[qualified] memoryValueFrame[qualified] valueEncodingDefs[qualified]
   bodyCopyReadPhysicalTypeMods bodyFullAssignImmutableFrontier bodyFullBopRestWordSource
   bodyFullUnwrap bodyFullIfExpReach fragGasSeqPtr vyperStorageFootprint
   typedCopyOriginPtr
@@ -18,7 +20,7 @@ Ancestors
 Theorem extend_rhs_array_layout:
   expr_body_pre_mods mods ce cx env e es /\
   expr_type e = ArrayT ann_elem (Dynamic ann_cap) /\
-  type_widens_to env.type_defs ann_elem dst_ty /\
+  type_widens_to env.type_defs ann_elem dst_ty /\ assignable_type env.type_defs dst_ty /\
   evaluate_type (get_tenv cx) dst_ty = SOME dtv /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (INL v,ee) /\
   acyclic_struct_metadata ce.ce_struct_fields ==>
@@ -87,15 +89,36 @@ Proof
   `evaluate_type (get_tenv cx) (ArrayT src_ty (Dynamic cap)) =
       SOME (ArrayTV stv (Dynamic cap)) /\
     value_has_type (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs))` by metis_tac[] >>
+  `env.type_defs = get_tenv cx` by drule_then ACCEPT_TAC abi_decode_inv_type_env >>
+  `assignable_type (get_tenv cx) src_ty /\ assignable_type (get_tenv cx) dst_ty` by
+    (qpat_assum `assignable_type env.type_defs dst_ty` mp_tac >>
+     qpat_assum `type_widens_to (get_tenv cx) src_ty dst_ty` mp_tac >>
+     qpat_assum `evaluate_type _ src_ty = SOME stv` mp_tac >>
+     qpat_assum `env.type_defs = _` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+     rpt strip_tac >> gvs[type_widens_to_def] >>
+     metis_tac[cj 1 annassignRelayoutSourceTheory.arg_type_fits_source_assignable,
+               well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+  `!v. value_no_inf stv v` by
+    (qpat_assum `assignable_type (get_tenv cx) src_ty`
+       (fn th => qpat_assum `evaluate_type _ src_ty = SOME stv`
+          (ACCEPT_TAC o cj 2 o MATCH_MP assignable_type_evaluate_no_inf o CONJ th))) >>
+  `!v. value_no_inf dtv v` by
+    (qpat_assum `assignable_type (get_tenv cx) dst_ty`
+       (fn th => qpat_assum `evaluate_type _ dst_ty = SOME _`
+          (ACCEPT_TAC o cj 2 o MATCH_MP assignable_type_evaluate_no_inf o CONJ th))) >>
   `val_wf (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs))` by
-    metis_tac[cj 1 value_has_type_val_wf] >>
+    (irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[inf_leaves_ok_def] >>
+     qpat_assum `!v. value_no_inf stv v` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+     Induct_on `vs` >> simp[inf_leaves_ok_def]) >>
   qexistsl_tac [`src_ty`,`cap`,`stv`,`vs`] >>
   asm_rewrite_tac[] >> gen_tac >> disch_tac >>
   `value_has_type stv (EL i vs)` by fs[all_have_type_EVERY, EVERY_EL] >>
   `value_has_type dtv (EL i vs)` by
     metis_tac[type_widens_to_value_has_type, optionTheory.SOME_11] >>
   `val_wf stv (EL i vs) /\ val_wf dtv (EL i vs)` by
-    metis_tac[cj 1 value_has_type_val_wf] >>
+    (conj_tac >> irule (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >> simp[]) >>
   simp[] >> irule (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_rank_entry) >>
   simp[] >> qexists_tac `get_tenv cx` >>
   qpat_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >>

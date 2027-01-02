@@ -39,7 +39,7 @@ Theorem return_selected_type_assignable:
   source_typing_ok tops am tx /\ ret <> NoneT /\
   lookup_function NONE name External tops =
     SOME (mut,nr,args,dflts,ret,fbody) ==>
-  assignable_type (type_env tops) ret
+  assignable_type (type_env tops) ret \/ is_inf_bytestring_type ret
 Proof
   strip_tac >> drule lookup_function_External_cases >> strip_tac
   >- (gvs[source_typing_ok_def] >>

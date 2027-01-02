@@ -49,7 +49,8 @@ Proof
                vfmExecutionPropTheory.lookup_account_process_deletions_deleted,
                empty_account_state_def] >>
           irule (CONJUNCT1 slots_in_range_zero_reads) >>
-          simp[read_slot_def, lookup_storage_def, empty_storage_def]) >>
+          simp[read_slot_def, lookup_storage_def, empty_storage_def] >>
+          qexistsl_tac [`w2n slot`, `(am.accounts cx.txn.target).storage`] >> simp[]) >>
       simp[finalize_pending_deletions_def,
            GSYM lookup_account_def,
            vfmExecutionPropTheory.lookup_account_process_deletions_other] >>

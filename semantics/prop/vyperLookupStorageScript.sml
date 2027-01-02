@@ -71,7 +71,7 @@ End
 Definition storable_value_def:
   storable_value cx mid n v ⇔
     ∀tv. storage_type_of cx mid n = SOME tv ⇒
-         value_has_type tv v
+         value_has_type tv v ∧ value_no_inf tv v
 End
 
 Definition well_formed_layout_def:
@@ -139,6 +139,8 @@ Definition slots_in_range_def:
     (w2n (read_slot storage offset) ≤ max) ∧
   slots_in_range storage offset (BaseTV (StringT max)) =
     (w2n (read_slot storage offset) ≤ max) ∧
+  slots_in_range storage offset (BaseTV BytesInfT) = F ∧
+  slots_in_range storage offset (BaseTV StringInfT) = F ∧
   slots_in_range storage offset (BaseTV DecimalT) =
     word_slot_canonical (read_slot storage offset) (BaseTV DecimalT) ∧
   slots_in_range storage offset (BaseTV BoolT) =
@@ -576,6 +578,7 @@ Proof
          conj_tac >- gvs[type_slot_size_def] >>
          qexists_tac `sz1` >> gvs[type_slot_size_def]) >>
       gvs[slots_in_range_def])
+  >>~- ([`F`], gvs[slots_in_range_def])
   >- (rpt strip_tac >>
       qpat_x_assum `slots_in_range _ _ (TupleTV _)`
         (assume_tac o PURE_ONCE_REWRITE_RULE [slots_in_range_def]) >>
@@ -744,51 +747,109 @@ Proof
 QED
 
 Theorem slots_in_range_zero_reads:
-  (!s b tv.
+  (!s0 b0 s b tv.
+    slots_in_range s0 b0 tv /\
     (!i. i < type_slot_size tv ==> read_slot s (b+i) = 0w) ==>
     slots_in_range s b tv) /\
-  (!s b tvs.
+  (!s0 b0 s b tvs.
+    tuple_slots_in_range s0 b0 tvs /\
     (!i. i < type_slot_size_list tvs ==> read_slot s (b+i) = 0w) ==>
     tuple_slots_in_range s b tvs) /\
-  (!s b tv n.
+  (!s0 b0 s b tv n.
+    static_slots_in_range s0 b0 tv n /\
     (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = 0w) ==>
     static_slots_in_range s b tv n) /\
-  (!s b tv n.
+  (!s0 b0 s b tv n.
+    dyn_slots_in_range s0 b0 tv n /\
     (!i. i < n * type_slot_size tv ==> read_slot s (b+i) = 0w) ==>
     dyn_slots_in_range s b tv n) /\
-  (!s b fields.
+  (!s0 b0 s b fields.
+    struct_slots_in_range s0 b0 fields /\
     (!i. i < type_slot_size_fields fields ==> read_slot s (b+i) = 0w) ==>
     struct_slots_in_range s b fields)
 Proof
+  CONV_TAC (patternMatchesSyntax.ALL_CONJ_CONV (fn tm =>
+    let
+      fun move 0 = ALL_CONV
+        | move n = SWAP_FORALL_CONV THENC BINDER_CONV (move (n - 1))
+      val shift = move (length (fst (strip_forall tm)) - 2)
+    in (BINDER_CONV shift THENC shift) tm end)) >>
   ho_match_mp_tac slots_in_range_ind >> rpt conj_tac >> rpt gen_tac >>
   rpt strip_tac >>
-  PURE_ONCE_REWRITE_TAC [slots_in_range_def] >>
-  simp_tac std_ss [type_slot_size_def, LET_THM] >>
-  TRY (first_x_assum (qspec_then `0` mp_tac) >>
-       simp[type_slot_size_def, word_slot_canonical_zero, slots_in_range_def] >> NO_TAC) >>
-  TRY (first_x_assum irule >> gvs[type_slot_size_def] >> NO_TAC) >>
+  gvs[slots_in_range_def, LET_THM, AllCaseEqs()] >>
+  TRY (qpat_x_assum `!i. i < _ ==> read_slot _ _ = 0w`
+         (qspec_then `0` mp_tac) >>
+       simp[type_slot_size_def, word_slot_canonical_zero] >> NO_TAC) >>
+  TRY (first_x_assum (qspecl_then [`s0`, `b0`] mp_tac) >>
+       gvs[type_slot_size_def] >> NO_TAC) >>
   (all_tac >>~- ([`w2n _ <= _ /\ dyn_slots_in_range _ _ _ _`],
     `read_slot s b = 0w` by
       (qpat_x_assum `!i. i < type_slot_size _ ==> _`
         (qspec_then `0` mp_tac) >> simp[type_slot_size_def]) >>
+    `!i. i < n * type_slot_size tv ==> read_slot s (b + (i+1)) = 0w` by
+      (rpt strip_tac >>
+       `i+1 < type_slot_size (ArrayTV tv (Dynamic n))` by
+         (simp[type_slot_size_def] >> decide_tac) >>
+       first_x_assum (drule_then ACCEPT_TAC)) >>
     simp[] >>
-    qpat_x_assum `!len. len = _ /\ _ ==> _` (qspec_then `0` mp_tac) >>
-    simp[] >>
-    disch_then irule >> rpt strip_tac >>
-    qpat_x_assum `!i. i < type_slot_size _ ==> _`
-      (qspec_then `1+i` mp_tac) >>
-    pure_rewrite_tac[type_slot_size_def, GSYM arithmeticTheory.ADD_ASSOC] >>
-    (impl_tac >- decide_tac) >> simp[])) >>
+    qpat_x_assum `w2n (read_slot s b) <= _ ==> _` mp_tac >>
+    simp[] >> disch_then (qspecl_then [`s0`, `b0+1`] mp_tac) >> simp[])) >>
   (conj_tac
-  >- (first_x_assum irule >> rpt strip_tac >>
-      qpat_x_assum `!i. _` (qspec_then `i` mp_tac) >>
-      pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES] >>
-      (impl_tac >- decide_tac) >> simp[]) >>
-  first_x_assum irule >> rpt strip_tac >>
-  qpat_x_assum `!i. _` (qspec_then `type_slot_size tv + i` mp_tac) >>
-  pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES,
-                   GSYM arithmeticTheory.ADD_ASSOC] >>
-  (impl_tac >- decide_tac) >> simp[])
+  >- (first_x_assum irule >> conj_tac
+      >- (rpt strip_tac >>
+          qpat_x_assum `!i. _` (qspec_then `i` mp_tac) >>
+          pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES] >>
+          (impl_tac >- decide_tac) >> simp[]) >>
+      metis_tac[]) >>
+  first_x_assum irule >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `!i. _` (qspec_then `type_slot_size tv + i` mp_tac) >>
+      pure_rewrite_tac[type_slot_size_def, arithmeticTheory.MULT_CLAUSES,
+                       GSYM arithmeticTheory.ADD_ASSOC] >>
+      (impl_tac >- decide_tac) >> simp[arithmeticTheory.ADD_COMM]) >>
+  metis_tac[])
+QED
+
+Theorem slots_in_range_empty_storage:
+  (!tv. (!v. value_no_inf tv v) ==> !off. slots_in_range empty_storage off tv) /\
+  (!tvs. EVERY (\tv. !v. value_no_inf tv v) tvs ==>
+    !off. tuple_slots_in_range empty_storage off tvs) /\
+  (!tv n. (!v. value_no_inf tv v) ==>
+    !off. static_slots_in_range empty_storage off tv n) /\
+  (!tv n. (!v. value_no_inf tv v) ==>
+    !off. dyn_slots_in_range empty_storage off tv n) /\
+  (!fields. EVERY (\p. !v. value_no_inf (SND p) v) fields ==>
+    !off. struct_slots_in_range empty_storage off fields)
+Proof
+  let
+    val ind = Q.SPECL [`\s off tv. s = empty_storage /\ (!v. value_no_inf tv v) ==> slots_in_range s off tv`,
+       `\s off tvs. s = empty_storage /\ EVERY (\tv. !v. value_no_inf tv v) tvs ==> tuple_slots_in_range s off tvs`,
+       `\s off tv n. s = empty_storage /\ (!v. value_no_inf tv v) ==> static_slots_in_range s off tv n`,
+       `\s off tv n. s = empty_storage /\ (!v. value_no_inf tv v) ==> dyn_slots_in_range s off tv n`,
+       `\s off fs. s = empty_storage /\ EVERY (\p. !v. value_no_inf (SND p) v) fs ==> struct_slots_in_range s off fs`]
+       slots_in_range_ind |> BETA_RULE
+  in
+    SUBGOAL_THEN (lhand (concl ind)) (fn th => mp_tac (MP ind th) >> metis_tac[])
+  end >>
+  rw[slots_in_range_def, word_slot_canonical_zero, read_slot_def,
+     vfmStateTheory.lookup_storage_def, vfmStateTheory.empty_storage_def, LET_THM] >> gvs[]
+  >- (qexists_tac `BytesV []` >> simp[inf_leaves_ok_def])
+  >- (qexists_tac `StringV ""` >> simp[inf_leaves_ok_def])
+  >- (first_x_assum irule >>
+      `!vs. values_inf_leaves_ok (K F) tvs vs` by metis_tac[cj 3 inf_leaves_ok_def] >>
+      pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+      Induct_on `tvs` >> simp[] >> gen_tac >>
+      simp[Once listTheory.FORALL_LIST, inf_leaves_ok_def, FORALL_AND_THM] >> metis_tac[])
+  >- (first_x_assum irule >> gen_tac >>
+      first_x_assum (qspec_then `ArrayV (SArrayV [(0,v)])` mp_tac) >> simp[inf_leaves_ok_def])
+  >- (first_x_assum irule >> gen_tac >>
+      first_x_assum (qspec_then `ArrayV (DynArrayV [v])` mp_tac) >> simp[inf_leaves_ok_def])
+  >> first_x_assum irule >>
+  `!vs. fields_inf_leaves_ok (K F) ftypes vs` by metis_tac[cj 6 inf_leaves_ok_def] >>
+  pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+  Induct_on `ftypes` >> simp[] >> Cases >>
+  simp[Once listTheory.FORALL_LIST, pairTheory.FORALL_PROD, inf_leaves_ok_def,
+       FORALL_AND_THM] >> metis_tac[]
 QED
 
 Theorem encode_tuple_slots_in_range:
@@ -1254,7 +1315,9 @@ Proof
                        read_slot_after_apply_writes_single] >>
     irule encode_base_to_slot_canonical >> metis_tac[])) >>
   (all_tac >>~- ([`w2n _ <= _`],
-    simp[decode_dyn_bytes_def, AllCaseEqs(), read_slot_def] >> rpt strip_tac >> gvs[])) >>
+    simp[decode_dyn_bytes_def, AllCaseEqs(), read_slot_def] >> rpt strip_tac >> gvs[]))
+  >~ [`v <> StringV ""`] >- gvs[encode_value_def]
+  >~ [`v <> BytesV []`] >- gvs[encode_value_def] >>
   rename1 `BytesT bnd` >> Cases_on `bnd` >>
   gvs[slots_in_range_def, decode_value_def]
   >- (strip_tac >> gvs[encode_value_def, AllCaseEqs(),
@@ -1490,42 +1553,6 @@ Proof
        lift_option_def]
 QED
 
-Theorem storable_value_from_lookup:
-  ∀cx st mid n v.
-    var_in_storage cx mid n ∧
-    storage_var_in_range cx st mid n ∧
-    lookup_toplevel_name cx st mid n = SOME (Value v) ⇒
-    storable_value cx mid n v
-Proof
-  rpt strip_tac >>
-  rw[storable_value_def] >> rpt strip_tac >>
-  gvs[var_in_storage_def] >>
-  `tv = tv'` by gvs[storage_type_of_def, storage_var_info_def, AllCaseEqs()] >>
-  gvs[] >>
-  `well_formed_type_value tv` by metis_tac[var_in_storage_well_formed_type,
-    var_in_storage_def] >>
-  qpat_x_assum `lookup_toplevel_name _ _ _ _ = _` mp_tac >>
-  simp[lookup_toplevel_name_def, AllCaseEqs()] >> strip_tac >>
-  qpat_x_assum `lookup_global _ _ _ _ = _` mp_tac >>
-  simp[Once lookup_global_def, ignore_bind_def, record_storage_event_def, bind_def, return_def, LET_THM,
-       lift_option_type_def, read_storage_slot_def, lift_option_def,
-       raise_def, AllCaseEqs()] >>
-  `∃is_t off. storage_var_info cx mid n = SOME (is_t, off, tv)`
-    by (gvs[storage_type_of_def] >>
-        Cases_on `storage_var_info cx mid n` >> gvs[] >>
-        PairCases_on `x` >> gvs[]) >>
-  `is_t = b ∧ off = offset`
-    by gvs[storage_var_info_def, AllCaseEqs()] >>
-  gvs[] >>
-  Cases_on `tv` >>
-  simp[bind_def, return_def, raise_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  BasicProvers.every_case_tac >> gvs[return_def, raise_def] >> (
-    qpat_x_assum `storage_var_in_range _ _ _ _` mp_tac >>
-    simp[storage_var_in_range_def] >>
-    strip_tac >>
-    metis_tac[decode_value_storable])
-QED
 
 (* A static frame's update preserves physical state; resolving its root is
    still recorded before the write is rejected. *)
@@ -1663,7 +1690,7 @@ Proof
     off1 + type_slot_size tv1 ≤ off2 ∨ off2 + type_slot_size tv2 ≤ off1` by (
     strip_tac >> gvs[well_formed_layout_def] >>
     first_x_assum drule_all >> simp[])
-  \\ `value_has_type tv1 v` by (
+  \\ `value_has_type tv1 v ∧ value_no_inf tv1 v` by (
     fs[storable_value_def] >>
     first_x_assum irule >>
     simp[storage_type_of_def])
@@ -1700,7 +1727,7 @@ Proof
     by metis_tac[var_in_storage_storage_var_info] >>
   `off1 + type_slot_size tv1 ≤ dimword(:256)` by
     (fs[well_formed_layout_def] >> res_tac) >>
-  `value_has_type tv1 v` by
+  `value_has_type tv1 v ∧ value_no_inf tv1 v` by
     (fs[storable_value_def] >> first_x_assum irule >>
      simp[storage_type_of_def]) >>
   `IS_SOME (encode_value tv1 v)` by gvs[value_has_type_equiv] >>
@@ -1777,7 +1804,7 @@ QED
 Theorem storable_value_transfer:
   ∀cx mid n new_v tv.
     storage_type_of cx mid n = SOME tv ∧
-    value_has_type tv new_v ⇒
+    value_has_type tv new_v ∧ value_no_inf tv new_v ⇒
     storable_value cx mid n new_v
 Proof
   simp[storable_value_def]
@@ -1792,7 +1819,7 @@ Proof
   rpt strip_tac >>
   irule storable_value_transfer >>
   qexists_tac `BaseTV (UintT b)` >>
-  gvs[value_has_type_inv, within_int_bound_def]
+  gvs[inf_leaves_ok_def, value_has_type_inv, within_int_bound_def]
 QED
 
 Theorem storable_value_transfer_int:
@@ -1804,7 +1831,7 @@ Proof
   rpt strip_tac >>
   irule storable_value_transfer >>
   qexists_tac `BaseTV (IntT b)` >>
-  gvs[value_has_type_inv]
+  gvs[inf_leaves_ok_def, value_has_type_inv]
 QED
 
 (* Specialized lookup_toplevel_name_after_update for integer types.

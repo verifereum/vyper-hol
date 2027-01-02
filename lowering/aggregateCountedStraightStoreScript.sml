@@ -131,8 +131,10 @@ val straight_sequence = rpt (FIRST [irule straight_copy_bind >> conj_tac,
 Theorem straight_copy_store_bytestring:
   straight_copy (compile_store_bytestring src dst)
 Proof
-  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def, comp_bind_assoc] >>
-  straight_sequence
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+       compile_bytestring_rounded_len_def, comp_bind_assoc] >>
+  straight_sequence >>
+  Cases_on `x` >> simp straight_primitives >> straight_sequence
 QED
 
 Theorem straight_copy_typed_family:

@@ -1,5 +1,6 @@
 Theory abiStaticDynarrayLayout
 Ancestors
+  valueInfMemory
   abiStaticAggregateProps valueEncoding valueEncodingDefs vyperABI vyperTyping contractABI list
   abiStaticSparseProps abiStaticLayoutProps compileEnv rich_list valueEncodingTyping
   valueEncodingProps valueEncodingProofs vyperABIRoundtrip vyperTypeDefaults
@@ -227,7 +228,7 @@ Proof
     (drule static_canonical_memory_layout_bounded >>
      disch_then (qspecl_then [`v`, `av`, `off`, `padded`] mp_tac) >>
      asm_simp_tac bool_ss []) >>
-  `val_wf tv v` by (drule_all (cj 1 value_has_type_val_wf) >> simp[]) >>
+  `val_wf tv v` by (drule_all (cj 1 typed_value_in_memory_wf) >> simp[]) >>
   irule val_in_memory_relocate >> asm_simp_tac bool_ss [] >>
   qexistsl_tac [`padded`, `type_memory_size tv`, `off`] >>
   simp[Abbr `padded`, mem_bytes_at_append_zero]

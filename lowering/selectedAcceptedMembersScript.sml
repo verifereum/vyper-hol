@@ -1,6 +1,7 @@
 (* Accepted decoding of installed complex members on the real calldata. *)
 Theory selectedAcceptedMembers
 Ancestors
+  valueInfMemory[qualified]
   decoderOriginAllocationFrame
   selectedAcceptedInterfaces entryReachBodySequenceObservations[qualified] entrySinkExtraction[qualified] phiTransform[qualified]
   decoderMemberJointModular calldataSourceCorrespondence
@@ -678,10 +679,10 @@ Proof
   drule_all selected_member_root_frame >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `value_has_type tv x` by metis_tac[] >>
-  `val_wf tv x` by metis_tac[value_has_type_val_wf] >>
   `!mem. mem_agree_outside u.t_mem v.vs_memory mem ==> val_in_memory tv x d mem` by metis_tac[] >>
   `val_in_memory tv x d v.vs_memory` by
     (first_x_assum irule >> simp[mem_agree_outside_def]) >>
+  `val_wf tv x` by drule_all_then ACCEPT_TAC (cj 1 valueInfMemoryTheory.typed_value_in_memory_wf) >>
   `!fuel r. run_from fuel ctx fn v = r /\ (!err. r <> Error err) ==>
     ?fuel'. run_from fuel' ctx fn initial = r /\
       (mem_safe_run fuel ctx fn v ==> mem_safe_run fuel' ctx fn initial)` by

@@ -368,6 +368,7 @@ Proof
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_builtin_decode_effect_def]) >>
   `abi_decode_sim ctx func initial actual` by
     (irule abi_decode_sim_trans >> qexists_tac `prepared` >> asm_simp_tac bool_ss []) >>
-  qexists_tac `actual` >> asm_simp_tac (srw_ss()) [val_in_memory_def, mem_word_at_eq_mload] >>
+  qexists_tac `actual` >>
+  asm_simp_tac (srw_ss()) [val_in_memory_def, mem_word_at_eq_mload, LET_THM] >>
   first_assum ACCEPT_TAC
 QED

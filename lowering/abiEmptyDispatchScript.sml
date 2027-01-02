@@ -101,7 +101,8 @@ Theorem abi_empty_base_default_input:
     0 (type_memory_bytes ce (BaseT bt)) []
 Proof
   strip_tac >> Cases_on `is_dynamic (vyper_to_abi_type env (BaseT bt))`
-  >- (Cases_on `bt` >> gvs[vyper_to_abi_type_def, is_dynamic_def] >>
+  >- (Cases_on `bt` >> gvs[vyper_to_abi_type_def, is_dynamic_def,
+      abi_decoder_coherent_base_iff, abiDecoderCoherenceTheory.abi_decoder_scalar_valid_def] >>
       FIRST [irule (SIMP_RULE (srw_ss()) [vyper_to_abi_type_def]
           (cj 2 abi_empty_bytestring_inputs)) >> simp[abi_empty_memory_observation],
         rename1 `BytesT bound` >> Cases_on `bound` >> gvs[is_dynamic_def] >>

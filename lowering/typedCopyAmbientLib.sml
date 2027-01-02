@@ -91,8 +91,9 @@ fun emit_not (fragment, ghost_frame) =
 fun copy_len (load, notop, binop, extends_trans) =
   rpt strip_tac >>
   qpat_x_assum `compile_bytestring_copy_len _ _ = _` mp_tac >>
-  simp[contextTheory.compile_bytestring_copy_len_def, comp_bind_def] >>
-  ntac 4 (pairarg_tac >> simp[LET_THM, pairTheory.pair_case_def]) >>
+  simp[contextTheory.compile_bytestring_copy_len_def,
+       contextTheory.compile_bytestring_rounded_len_def, comp_bind_def] >>
+  ntac 6 (pairarg_tac >> gvs[LET_THM, comp_return_def, pairTheory.pair_case_def]) >>
   strip_tac >>
   `?v1. src_len = Var v1` by
     (gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,
@@ -185,7 +186,8 @@ val store_compose =
     (qpat_x_assum `compile_bytestring_copy_len _ _ = _` mp_tac >>
      qpat_x_assum `emit_void _ _ _ = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
-     simp[contextTheory.compile_bytestring_copy_len_def, emit_op_def,
+     simp[contextTheory.compile_bytestring_copy_len_def,
+       contextTheory.compile_bytestring_rounded_len_def, emit_op_def,
           emit_void_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,
           fresh_id_def, emit_def, comp_return_def, LET_THM,
           pairTheory.pair_case_def] >> rpt strip_tac >> gvs[] >>

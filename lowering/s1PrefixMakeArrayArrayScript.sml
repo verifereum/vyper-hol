@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullMakeArrayArray. *)
 Theory s1PrefixMakeArrayArray
 Ancestors
+  exprBodyPreProps[qualified] rich_list
   s1PrefixPreds bodyFullMakeArrayArray s1PrefixDefs
   bodyMakeArrayHeaderEntry s1PrefixMakeTupleLoop s1PrefixMakeTupleSlot
   s1PrefixInvalidTraceDomain s1PrefixCompose s1PrefixOfVV
@@ -52,6 +53,10 @@ Proof
     (gen_tac >> Cases_on `eval_exprs cx args qe` >>
      drule_all aggregate_eval_make_array >> simp[]) >>
   drule_then (fn th => once_rewrite_tac[th]) gas_prefix_full_state_cong >>
+  `assignable_type (get_tenv cx) et` by
+    (`env.type_defs = get_tenv cx` by drule_then ACCEPT_TAC exprBodyPrePropsTheory.expr_body_pre_env_type_defs >>
+     fs[expr_body_pre_def,Once vyperTypeSystemTheory.well_typed_expr_def,
+        vyperTypeSystemTheory.assignable_type_def]) >>
   irule gas_prefix_full_zero_prefix_guarded >> simp[evaluate_storage_trace_frame] >>
   qexistsl_tac [`Gj`,`sj`,`tnj`] >> simp[] >>
   drule_at (Pat `make_tuple_buffer _ _ _ _ _ _ _ _`) make_tuple_loop_prefix >>
@@ -62,7 +67,7 @@ Proof
   disch_then (drule_at (Pat `body_const_cells_agree _ _ _ _`)) >>
   disch_then (drule_at (Pat `gas_shadow_function _ _`)) >>
   disch_then irule >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[] >> rpt strip_tac >>
+  simp[EVERY_REPLICATE] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ s0 /\ _`
     drule >> simp[]
 QED

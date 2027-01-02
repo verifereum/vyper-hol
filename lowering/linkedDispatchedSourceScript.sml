@@ -1,6 +1,7 @@
 (* Recover the exact source lookup from successful default-free dispatch. *)
 Theory linkedDispatchedSource
 Ancestors
+  fallbackClassification
   dispatchedSignatureMemberMods dispatchedSignatureOriginMods
   defaultDispatchModsFallback defaultDispatchModsGetter defaultDispatchModsNames
   entryDispatchProps e2eModsDefs compileVyper compileUnit loweringShapeProps

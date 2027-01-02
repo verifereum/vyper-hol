@@ -1,6 +1,7 @@
 (* Correctness of Append lowering for top-level storage and transient arrays. *)
 Theory bodyAppendStorageReceiver
 Ancestors
+  valueInfMemory[qualified]
   bodyFullShadowBodyInv bodyFullMemoryStore bodyFullMemorySameTypeStore
   bodySimStmtFacts[qualified,ignore_grammar]
   bodyInvCodeProps[qualified,ignore_grammar] exprBodyPreProps[qualified,ignore_grammar]
@@ -986,6 +987,10 @@ Resume body_append_storage_aggregate_frag_full[replay_premises]:
 QED
 
 Resume body_append_storage_aggregate_frag_full[suffix_cont]:
+  `value_no_inf tv v` by
+    (`val_in_memory tv v baseN staged.vs_memory` by
+       (first_assum irule >> simp[mem_agree_outside_def]) >>
+     drule_all_then ACCEPT_TAC valueInfMemoryTheory.evaluated_typed_memory_no_inf) >>
   `?writes. encode_value tv v = SOME writes` by
     (rewrite_tac[GSYM optionTheory.IS_SOME_EXISTS] >>
      irule (cj 1 vyperTypingTheory.value_has_type_equiv) >> simp[]) >>

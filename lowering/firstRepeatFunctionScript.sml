@@ -299,7 +299,8 @@ Proof
   gen_tac >> PairCases_on `h` >>
   fn_regions [compile_init_kwargs_def, guarded_arg_ptr, guarded_abi_decode_load,
               lower_value_guarded_region_action, guarded_compile_expression,
-              compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+              compile_store_bytestring_def, compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def] >>
   irule lowering_copy_region_action_guarded >>
   simp[typed_store_loop_region_actions, typed_memory_family_labels]
 QED

@@ -65,7 +65,17 @@ Proof
       qexists `String` >> simp[vyper_to_abi_type_def] >>
       rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
       irule abi_encoder_open_string_source >> gvs[vyper_to_abi_def] >>
-      qexistsl [`E`, `v`] >> simp[]) >>
+      qexistsl [`E`, `v`] >> simp[])
+    >~ [`BaseT BytesInfT`]
+    >- (qexists `Bytes NONE` >> simp[vyper_to_abi_type_def] >>
+        rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
+        Cases_on `v` >> gvs[vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
+            valueEncodingDefsTheory.val_in_memory_def, LET_THM])
+    >~ [`BaseT StringInfT`]
+    >- (qexists `String` >> simp[vyper_to_abi_type_def] >>
+        rpt strip_tac >> qexists `av` >> simp[] >> rpt strip_tac >>
+        Cases_on `v` >> gvs[vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
+            valueEncodingDefsTheory.val_in_memory_def, LET_THM]) >>
     `~is_abi_dynamic ce.ce_struct_fields ty` by gvs[is_abi_dynamic_def] >>
     drule_all abi_encode_uniform_static_copy >> simp[])
   >~ [`FlagT k`] >- (

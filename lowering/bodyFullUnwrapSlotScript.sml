@@ -385,7 +385,11 @@ Resume unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame[semantic]:
       simp[venomInstTheory.mk_inst_def]) >>
   qexistsl [`mid`, `type_memory_bytes cenv t`, `u`] >>
   gvs[] >>
-  `val_wf rty v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_in_memory rty v (w2n dstword) z.vs_memory` by
+    (qpat_assum `!mem. mem_agree_outside _ z.vs_memory mem ==> _` irule >>
+     simp[mem_agree_outside_def]) >>
+  `val_wf rty v` by
+    metis_tac[CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   simp[exprSimPropsTheory.val_footprint_le] >>
   metis_tac[mem_agree_outside_def, ADD_COMM]
 QED
@@ -517,7 +521,11 @@ Resume unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame[remaining]:
   `post_value_type cenv e = expr_type e /\
    lowered_value_type cenv e = expr_type e` by
     metis_tac[external_located_post_type, external_located_lowered_type] >>
-  `val_wf rty v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_in_memory rty v (w2n dstword) z.vs_memory` by
+    (qpat_assum `!mem. mem_agree_outside _ z.vs_memory mem ==> _` irule >>
+     simp[mem_agree_outside_def]) >>
+  `val_wf rty v` by
+    metis_tac[CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `stmt_state_rel H0 ctx func cenv cx ee z` by metis_tac[expr_post_def] >>
   `FLOOKUP z.vs_allocas sb.cs_next_id = SOME (w2n dstword,type_memory_bytes cenv t)` by
     (drule copy_static_fields >> strip_tac >>
@@ -652,7 +660,11 @@ Resume unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame[memory_vv]:
      `local_region cenv ee.scopes s name b len` by
        (irule (iffLR (SPEC_ALL exprSimCopyTheory.copy_buffer_local_region_frame)) >>
         qexistsl [`sb`, `z`] >> metis_tac[]) >> metis_tac[]) >>
-  `val_wf rty v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_in_memory rty v (w2n dstword) z.vs_memory` by
+    (qpat_assum `!mem. mem_agree_outside _ z.vs_memory mem ==> _` irule >>
+     simp[mem_agree_outside_def]) >>
+  `val_wf rty v` by
+    metis_tac[CONJUNCT1 valueInfMemoryTheory.typed_value_in_memory_wf] >>
   `val_footprint rty v <= type_memory_bytes cenv t` by
     metis_tac[exprSimPropsTheory.val_footprint_le] >>
   qpat_assum `read_result _ _ _ = _` mp_tac >>

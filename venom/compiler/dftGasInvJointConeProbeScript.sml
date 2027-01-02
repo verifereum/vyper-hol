@@ -115,6 +115,7 @@ Theorem inv_joint_interval_class:
        (inv_cone_state (EL b inv_joint_blocks).bb_instructions [] n))
      (GENLIST (\k. SUC c + k) (r - c))) inv_joint_cases
 Proof
+  simp_tac bool_ss [inv_joint_cases_def, EVERY_DEF] >> rpt conj_tac >>
   CONV_TAC (computeLib.RESTR_EVAL_CONV [``inv_joint_class``]) >>
   simp_tac bool_ss [EVERY_DEF] >> rpt conj_tac >> TRY EVAL_TAC
 QED

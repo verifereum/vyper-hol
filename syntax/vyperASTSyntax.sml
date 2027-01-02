@@ -130,6 +130,8 @@ val (BoolT_tm, is_BoolT) = syntax0 "BoolT"
 val (DecimalT_tm, is_DecimalT) = syntax0 "DecimalT"
 val (StringT_tm, mk_StringT_tm, dest_StringT_tm, is_StringT) = syntax_fns1 "vyperAST" "StringT"
 val (BytesT_tm, mk_BytesT_tm, dest_BytesT_tm, is_BytesT) = syntax_fns1 "vyperAST" "BytesT"
+val (StringInfT_tm, is_StringInfT) = syntax0 "StringInfT"
+val (BytesInfT_tm, is_BytesInfT) = syntax0 "BytesInfT"
 val (AddressT_tm, is_AddressT) = syntax0 "AddressT"
 
 val (BaseT_tm, mk_BaseT_tm, dest_BaseT_tm, is_BaseT) = syntax_fns1 "vyperAST" "BaseT"

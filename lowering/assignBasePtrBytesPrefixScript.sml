@@ -22,7 +22,8 @@ Theorem assign_base_bytes_prefix_code:
       ALL_DISTINCT [x;m;y;z;r]
 Proof
   rpt strip_tac >>
-  gvs[compile_bytestring_copy_len_def, emit_op_def, comp_bind_def,
+  gvs[compile_bytestring_copy_len_def,
+    compile_bytestring_rounded_len_def, emit_op_def, comp_bind_def,
       comp_return_def, comp_ignore_bind_def, fresh_id_def, fresh_var_def, emit_def,
       emitted_insts_def, DROP_APPEND1] >>
   qexistsl_tac [`STRING #"%" (toString sa.cs_next_var)`,
