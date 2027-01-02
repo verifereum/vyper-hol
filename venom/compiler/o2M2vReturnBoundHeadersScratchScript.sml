@@ -139,8 +139,10 @@ Proof
        (update_cenv_ret_abi ce ret).ce_max_return_size /\
      (update_cenv_ret_abi start_env ret).ce_ret_enc_info =
        (update_cenv_ret_abi ce ret).ce_ret_enc_info` by
-    (qpat_x_assum `ce = _` kall_tac >> simp[return_source_abi_fields] >>
-     rpt strip_tac >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
+    (qpat_x_assum `ce = _` kall_tac >> conj_tac
+     >- (Cases_on `is_inf_bytestring_type ret` >- simp[update_cenv_ret_abi_def] >>
+         simp[return_source_abi_fields]) >>
+     simp[return_source_abi_fields] >> irule type_to_abi_enc_info_struct_fields >> simp[]) >>
   gvs[update_cenv_nonreentrant_def]
 QED
 

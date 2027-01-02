@@ -164,6 +164,20 @@ Proof
   `valid_horizon (initial_evaluation_context am.sources am.layouts tx NONE)
      (initial_state am []) H obs` by fs[] >>
   drule_all vyperCallFiniteStorageTheory.call_external_storage_well_formed_on >> strip_tac >>
+  `!b slot tv. MEM (b,slot,tv) (FST H) ==>
+      slots_in_range empty_storage (w2n slot) tv` by
+    (rpt strip_tac >>
+     irule (CONJUNCT1 vyperLookupStorageTheory.slots_in_range_zero_reads) >>
+     simp[vyperStorageTheory.read_slot_def, vfmStateTheory.lookup_storage_def,
+          vfmStateTheory.empty_storage_def] >>
+     qexistsl_tac [`w2n slot`,
+       `vyperStorageBackend$get_storage (initial_evaluation_context am.sources am.layouts tx NONE)
+          (initial_state am' []) b`] >>
+     qpat_assum `storage_well_formed_on _ (initial_state am' []) (FST H)`
+       (mp_tac o Q.SPECL [`b`, `slot`, `tv`] o
+        REWRITE_RULE [vyperStorageFootprintTheory.storage_well_formed_on_def]) >>
+     simp[]) >>
   fs[e2eCorrectnessTheory.storage_ok_def, e2eCorrectnessTheory.horizon_ok_def,
-     valid_horizon_def]
+     valid_horizon_def] >>
+  first_assum ACCEPT_TAC
 QED
