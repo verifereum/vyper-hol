@@ -319,7 +319,7 @@ Proof
   simp[le_frozen_occ_coordinates_def, le_padded_control_normalized] >> first_assum ACCEPT_TAC
 QED
 
-Triviality le_round_step_occ_pair:
+Theorem le_round_step_occ_pair:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1502,7 +1502,7 @@ Proof
   conj_tac >> irule le_padded_control_widen >> metis_tac[SUBSET_UNION]
 QED
 
-Triviality le_round_position_trans:
+Theorem le_round_position_trans:
   le_round_position original fn H os s /\ le_round_position fn out G s t ==>
   le_round_position original out (H UNION G) os t
 Proof
@@ -2218,7 +2218,7 @@ Proof
   qexists `q` >> simp[lookup_var_def]
 QED
 
-Triviality le_round_replacement_origin:
+Theorem le_round_replacement_origin:
   collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
     ctx g result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su ctx g result original fn) /\

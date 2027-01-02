@@ -17,7 +17,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality le_round_outputs_in_vars:
+Theorem le_round_outputs_in_vars:
   set (fn_all_assignments fn) SUBSET set (fn_all_vars fn)
 Proof
   simp[SUBSET_DEF, le_round_output_member, fn_all_vars_def,
@@ -52,7 +52,7 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Triviality le_round_fresh_is_output:
+Theorem le_round_fresh_is_output:
   wf_function fn /\ fn_labels fn = fn_labels original /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) ==>
   load_elim_one_fresh su visit (cfg_analyze original) result original fn SUBSET
@@ -78,7 +78,7 @@ Proof
   metis_tac[lookup_block_MEM]
 QED
 
-Triviality le_round_assignments_mono:
+Theorem le_round_assignments_mono:
   fn_inst_wf fn /\ le_configured_context visit /\
   out = FST (load_elim_one su visit g result original fn) ==>
   set (fn_all_assignments fn) SUBSET set (fn_all_assignments out)
@@ -111,7 +111,7 @@ Overload "le_round_closure" = “\original fn su.
     ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
       def_available_at fn pb' NONE v)”
 
-Triviality le_round_closure_initial:
+Theorem le_round_closure_initial:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
   le_round_name_bound fn fn su ==>

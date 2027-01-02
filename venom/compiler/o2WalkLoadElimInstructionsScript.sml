@@ -270,3 +270,28 @@ Proof
      gvs[fn_labels_def, fn_entry_label_def, entry_block_def]) >>
   asm_simp_tac bool_ss []
 QED
+
+Theorem le_retpc_var_reflect:
+  (!i. MEM i (fn_insts dst) ==>
+    MEM i (fn_insts fn) \/
+    (MEM i.inst_opcode [PHI; ASSIGN; NOP] /\
+     !v. retpc_var fn v ==> ~MEM v i.inst_outputs /\ ~MEM (Var v) i.inst_operands)) ==>
+  !v. retpc_var dst v ==> retpc_var fn v
+Proof
+  strip_tac >>
+  `!origin g v. copy_phi_var origin g v ==>
+      origin = RETPC_PARAM /\ g = dst ==> retpc_var fn v` suffices_by
+    (simp[retpc_var_def] >> metis_tac[]) >>
+  ho_match_mp_tac copy_phi_var_ind >> rpt conj_tac >> rpt gen_tac >>
+  strip_tac >> strip_tac >> gvs[] >>
+  `MEM inst (fn_insts fn)` by
+    (qpat_assum `!i. MEM i (fn_insts dst) ==> _`
+       (qspec_then `inst` (fn th => qpat_assum `MEM inst (fn_insts dst)` (mp_tac o MATCH_MP th))) >>
+     disch_then (DISJ_CASES_THEN strip_assume_tac) >> fs[] >>
+     qpat_assum `!v. retpc_var fn v ==> ~MEM v inst.inst_outputs /\ ~MEM (Var v) inst.inst_operands`
+       (fn th => first_assum (strip_assume_tac o MATCH_MP th)) >> gvs[] >> metis_tac[listTheory.MEM]) >>
+  fs[retpc_var_def]
+  >- (irule copy_phi_var_seed >> qexists_tac `inst` >> simp[])
+  >- (irule copy_phi_var_assign >> metis_tac[])
+  >- (irule copy_phi_var_phi >> metis_tac[])
+QED
